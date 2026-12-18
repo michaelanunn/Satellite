@@ -1,0 +1,62 @@
+// Web binding of the data layer: query definitions that hand the browser client to src/lib/api.
+import { queryOptions } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { getEnergyAudit } from "@/lib/api/audit";
+import { listInteractionsForPerson, listRecentInteractions } from "@/lib/api/interactions";
+import {
+  countByStatus,
+  getPerson,
+  getPersonHistory,
+  listPeople,
+  listQueue,
+  searchPeople,
+  type PeopleFilter,
+} from "@/lib/api/people";
+import type { Status } from "@/lib/core/types";
+
+export const peopleListQuery = (filter: PeopleFilter) =>
+  queryOptions({
+    queryKey: ["people", "list", filter],
+    queryFn: () => listPeople(supabase, filter),
+  });
+
+export const personQuery = (id: string) =>
+  queryOptions({ queryKey: ["people", "one", id], queryFn: () => getPerson(supabase, id) });
+
+export const personHistoryQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["people", "history", id],
+    queryFn: () => getPersonHistory(supabase, id),
+  });
+
+export const personLogQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["interactions", "person", id],
+    queryFn: () => listInteractionsForPerson(supabase, id),
+  });
+
+export const recentLogQuery = () =>
+  queryOptions({
+    queryKey: ["interactions", "recent"],
+    queryFn: () => listRecentInteractions(supabase, 8),
+  });
+
+export const peopleSearchQuery = (q: string) =>
+  queryOptions({
+    queryKey: ["people", "search", q],
+    queryFn: () => searchPeople(supabase, q, 8),
+    enabled: q.trim().length >= 2,
+    staleTime: 10_000,
+  });
+
+export const statusCountsQuery = () =>
+  queryOptions({ queryKey: ["people", "counts"], queryFn: () => countByStatus(supabase) });
+
+export const queueQuery = (status: Status | null) =>
+  queryOptions({
+    queryKey: ["people", "queue", status],
+    queryFn: () => listQueue(supabase, status),
+  });
+
+export const auditQuery = (days: number) =>
+  queryOptions({ queryKey: ["audit", days], queryFn: () => getEnergyAudit(supabase, days) });
