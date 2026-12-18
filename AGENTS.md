@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- `src/lib/core/` holds the domain model and pure logic (types, pattern warnings, audit scoring, Markdown format, redaction) and `src/lib/api/` holds every backend read and write as functions that take the backend client as their first argument. Neither may import React, the DOM, or `@/integrations/supabase/client`. Why: a future Expo app reuses both folders unchanged with its own client.
+- Components and routes reach data only through `src/lib/queries.ts` or `src/lib/api/*`, never with inline `supabase.from(...)` calls. Why: keeps the data layer swappable and testable.
+- Data access runs in the browser as the signed-in user under row-level security; aggregation and fuzzy matching live in database views and functions (`person_stats`, `person_friction_tags`, `energy_audit`, `search_people`). Why: one access rule for web and mobile, no server hop to maintain.
+- The interaction log is append-only: no update or delete path in the API or the database grants. Why: the user's requirement for an honest record.
+- Anything that shows a person's name, handle, city, tags or notes renders it through `useRedact()`. Why: the Private view toggle must hide it everywhere.

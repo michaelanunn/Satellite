@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Download, Plus, Upload } from "lucide-react";
@@ -113,6 +113,7 @@ const ANY = "any";
 function CardsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const filter = toFilter(search);
   const { data } = useSuspenseQuery(peopleListQuery(filter));
@@ -132,6 +133,8 @@ function CardsPage() {
 
   const debounced = useDebounced(text.trim(), 250);
   useEffect(() => {
+    // Skip when the user has already clicked through to another page.
+    if (router.latestLocation.pathname !== "/cards") return;
     if (debounced !== (search.q ?? "")) {
       navigate({
         to: ".",
