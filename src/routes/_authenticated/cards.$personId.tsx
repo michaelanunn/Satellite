@@ -22,9 +22,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { appendInteraction } from "@/lib/api/interactions";
+import { logDebrief } from "@/lib/api/interactions";
 import { deletePerson } from "@/lib/api/people";
 import { STATUS_LABELS, formatEnergy } from "@/lib/core/types";
+import { frictionProblem } from "@/lib/core/world";
 import { formatDay } from "@/lib/format";
 import { personHistoryQuery, personLogQuery, personQuery } from "@/lib/queries";
 import { useRedact } from "@/hooks/use-redact";
@@ -34,12 +35,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const Route = createFileRoute("/_authenticated/cards/$personId")({
   head: () => ({
     meta: [
-      { title: "Card — Index Cards" },
+      { title: "Card — Satellite" },
       {
         name: "description",
         content: "One person's index card: history, pattern warnings and the full interaction log.",
       },
-      { property: "og:title", content: "Card — Index Cards" },
+      { property: "og:title", content: "Card — Satellite" },
       {
         property: "og:description",
         content: "One person's index card: history, pattern warnings and the full interaction log.",
@@ -75,7 +76,15 @@ function CardPage() {
   const [entry, setEntry] = useState(emptyEntry);
 
   const add = useMutation({
-    mutationFn: () => appendInteraction(supabase, { person_id: personId, ...entry }),
+    mutationFn: () => {
+      const problem = frictionProblem(entry.friction, entry.next_action);
+      if (problem) throw new Error(problem);
+      return logDebrief(
+        supabase,
+        { person_id: personId, ...entry },
+        entry.friction === "incompatible",
+      );
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries();
       setEntry(emptyEntry());
@@ -113,7 +122,7 @@ function CardPage() {
   const facts: [string, string][] = [
     ["Entries", String(history.stats.interaction_count)],
     ["Net energy", formatEnergy(history.stats.energy_total)],
-    ["Fired / blocked", `×${person.fired_count}`],
+    ["Incompatible", `×${person.fired_count}`],
     ["Let back in", `×${person.rehire_count}`],
     ["Self-betrayals", String(history.stats.self_betrayal_count)],
     ["Last entry", formatDay(person.last_interaction_on)],
@@ -122,11 +131,11 @@ function CardPage() {
   return (
     <div className="grid gap-6">
       <Link
-        to="/cards"
+        to="/relationships"
         className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-4" />
-        All cards
+        Relationships
       </Link>
 
       <section className="index-card p-5 sm:p-6">

@@ -5,10 +5,10 @@ const STATUS_TONE: Record<Status, string> = {
   prospect: "bg-secondary text-secondary-foreground",
   interviewing: "bg-accent text-accent-foreground",
   active: "bg-positive-soft text-positive",
-  inner_circle: "bg-positive text-primary-foreground",
+  inner_circle: "bg-positive text-background",
   cooling_off: "bg-caution-soft text-caution",
-  closure_pending: "bg-caution text-primary-foreground",
-  fired_blocked: "bg-danger text-primary-foreground",
+  closure_pending: "bg-caution text-background",
+  fired_blocked: "bg-danger text-background",
 };
 
 const chip =

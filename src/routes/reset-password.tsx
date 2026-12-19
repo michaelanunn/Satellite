@@ -9,10 +9,10 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: "Choose a new password — Index Cards" },
-      { name: "description", content: "Set a new password for your Index Cards account." },
-      { property: "og:title", content: "Choose a new password — Index Cards" },
-      { property: "og:description", content: "Set a new password for your Index Cards account." },
+      { title: "Choose a new password — Satellite" },
+      { name: "description", content: "Set a new password for your Satellite account." },
+      { property: "og:title", content: "Choose a new password — Satellite" },
+      { property: "og:description", content: "Set a new password for your Satellite account." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -42,7 +42,7 @@ function ResetPassword() {
     setBusy(false);
     if (error) return void toast.error(error.message);
     toast.success("Password updated");
-    navigate({ to: "/debrief", replace: true });
+    navigate({ to: "/home", replace: true });
   };
 
   return (

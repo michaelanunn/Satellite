@@ -7,11 +7,14 @@ import {
   countByStatus,
   getPerson,
   getPersonHistory,
+  listAllPeople,
   listPeople,
   listQueue,
   searchPeople,
   type PeopleFilter,
 } from "@/lib/api/people";
+import { listGoals } from "@/lib/api/goals";
+import { listConnections, listGroups } from "@/lib/api/groups";
 import type { Status } from "@/lib/core/types";
 
 export const peopleListQuery = (filter: PeopleFilter) =>
@@ -60,3 +63,15 @@ export const queueQuery = (status: Status | null) =>
 
 export const auditQuery = (days: number) =>
   queryOptions({ queryKey: ["audit", days], queryFn: () => getEnergyAudit(supabase, days) });
+
+export const allPeopleQuery = () =>
+  queryOptions({ queryKey: ["people", "all"], queryFn: () => listAllPeople(supabase) });
+
+export const groupsQuery = () =>
+  queryOptions({ queryKey: ["groups"], queryFn: () => listGroups(supabase) });
+
+export const connectionsQuery = () =>
+  queryOptions({ queryKey: ["connections"], queryFn: () => listConnections(supabase) });
+
+export const goalsQuery = () =>
+  queryOptions({ queryKey: ["goals"], queryFn: () => listGoals(supabase) });

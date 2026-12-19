@@ -17,7 +17,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { fail, type Db } from "./client";
 
 const COLS =
-  "id,name,handle,city,lane,status,rehire_count,fired_count,tags,last_interaction_on,created_at,updated_at";
+  "id,name,handle,city,lane,status,rehire_count,fired_count,tags,group_id,size,last_interaction_on,created_at,updated_at";
 
 interface PersonRow {
   id: string;
@@ -29,6 +29,8 @@ interface PersonRow {
   rehire_count: number;
   fired_count: number;
   tags: string[];
+  group_id: string | null;
+  size: number;
   last_interaction_on: string | null;
   created_at: string;
   updated_at: string;

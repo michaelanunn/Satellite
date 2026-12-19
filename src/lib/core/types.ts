@@ -34,7 +34,7 @@ export const STATUS_LABELS: Record<Status, string> = {
   active: "Active",
   inner_circle: "Inner circle",
   cooling_off: "Cooling off",
-  fired_blocked: "Fired / blocked",
+  fired_blocked: "Incompatible",
   closure_pending: "Closure pending",
 };
 
@@ -71,6 +71,10 @@ export interface Person {
   rehire_count: number;
   fired_count: number;
   tags: string[];
+  /** The group (ecosystem) this person sits in, if any. */
+  group_id: string | null;
+  /** Blob size on the World page, 1-10. */
+  size: number;
   last_interaction_on: string | null;
   created_at: string;
   updated_at: string;

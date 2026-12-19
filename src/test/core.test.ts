@@ -156,3 +156,37 @@ describe("helpers", () => {
     expect(maskText("Hi there")).toBe("•• •••••");
   });
 });
+
+import { frictionProblem, nextBlobSize, splitNames, BLOB_START } from "@/lib/core/world";
+import { formatDay } from "@/lib/format";
+
+describe("world blobs", () => {
+  it("starts everyone at 5 and grows one step per tap", () => {
+    expect(BLOB_START).toBe(5);
+    expect(nextBlobSize(5)).toBe(6);
+    expect(nextBlobSize(9)).toBe(10);
+  });
+
+  it("shrinks back to 1 after reaching 10", () => {
+    expect(nextBlobSize(10)).toBe(1);
+  });
+});
+
+describe("debrief friction", () => {
+  it("needs a resolving action unless the person goes to the incompatible pile", () => {
+    expect(frictionProblem("resolve", "  ")).not.toBeNull();
+    expect(frictionProblem("resolve", "Call and clear it up")).toBeNull();
+    expect(frictionProblem("incompatible", "")).toBeNull();
+    expect(frictionProblem("none", "")).toBeNull();
+  });
+});
+
+describe("dates and names", () => {
+  it("writes dates as two-digit year, month name, day", () => {
+    expect(formatDay("2025-12-18")).toBe("'25 December 18");
+  });
+
+  it("splits a comma list of names without repeats", () => {
+    expect(splitNames("Carl Perry,  ana , carl perry")).toEqual(["Carl Perry", "ana"]);
+  });
+});

@@ -35,13 +35,13 @@ export const Route = createFileRoute("/_authenticated/queue")({
   loaderDeps: ({ search }) => ({ status: parseStatus(search.status) }),
   head: () => ({
     meta: [
-      { title: "Triage & closure queue — Index Cards" },
+      { title: "Triage & closure queue — Satellite" },
       {
         name: "description",
         content:
           "Everyone waiting on closure or already fired, with every other status one click away.",
       },
-      { property: "og:title", content: "Triage & closure queue — Index Cards" },
+      { property: "og:title", content: "Triage & closure queue — Satellite" },
       {
         property: "og:description",
         content:

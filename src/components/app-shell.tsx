@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { EyeOff, LogOut } from "lucide-react";
 import type { ReactNode } from "react";
@@ -8,18 +8,29 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useRedact } from "@/hooks/use-redact";
+import { cn } from "@/lib/utils";
+
+const under =
+  (...prefixes: string[]) =>
+  (path: string) =>
+    prefixes.some((p) => path === p || path.startsWith(`${p}/`));
 
 const NAV = [
-  { to: "/debrief", label: "Debrief" },
-  { to: "/queue", label: "Queue" },
-  { to: "/audit", label: "Audit" },
-  { to: "/cards", label: "Cards" },
+  { to: "/home", label: "Home", active: under("/home") },
+  {
+    to: "/relationships",
+    label: "Relationships",
+    active: under("/relationships", "/cards", "/debrief", "/queue", "/audit"),
+  },
+  { to: "/goals", label: "Goals", active: under("/goals") },
+  { to: "/world", label: "World", active: under("/world") },
 ] as const;
 
 export function AppShell({ email, children }: { email: string; children: ReactNode }) {
   const redact = useRedact();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const pathname = useLocation({ select: (l) => l.pathname });
 
   const signOut = async () => {
     await queryClient.cancelQueries();
@@ -32,24 +43,29 @@ export function AppShell({ email, children }: { email: string; children: ReactNo
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
-          <Link to="/debrief" className="flex shrink-0 items-center gap-2">
+          <Link to="/home" className="flex shrink-0 items-center gap-2">
             <BrandMark className="size-7" />
-            <span className="font-display text-lg leading-none tracking-tight">Index Cards</span>
+            <span className="font-display text-lg leading-none tracking-tight">Satellite</span>
           </Link>
           <nav aria-label="Main" className="order-3 flex w-full gap-1 sm:order-none sm:w-auto">
-            {NAV.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                className="rounded-sm px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-                activeProps={{
-                  className:
-                    "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
-                }}
-              >
-                {item.label}
-              </Link>
-            ))}
+            {NAV.map((item) => {
+              const active = item.active(pathname);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "rounded-sm px-2.5 py-1.5 text-sm",
+                    active
+                      ? "bg-accent font-medium text-foreground"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
           <div className="ml-auto flex items-center gap-3">
             <div className="flex items-center gap-2">

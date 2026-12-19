@@ -14,6 +14,133 @@ export type Database = {
   }
   public: {
     Tables: {
+      connections: {
+        Row: {
+          created_at: string
+          id: string
+          person_a: string
+          person_b: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          person_a: string
+          person_b: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          person_a?: string
+          person_b?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "connections_person_a_fkey"
+            columns: ["person_a"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "connections_person_b_fkey"
+            columns: ["person_b"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goal_people: {
+        Row: {
+          goal_id: string
+          person_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          goal_id: string
+          person_id: string
+          user_id?: string
+        }
+        Update: {
+          goal_id?: string
+          person_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_people_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "goals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goal_people_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goals: {
+        Row: {
+          created_at: string
+          icon: string
+          id: string
+          notes: string
+          title: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          icon?: string
+          id?: string
+          notes?: string
+          title: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          icon?: string
+          id?: string
+          notes?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      groups: {
+        Row: {
+          color: number
+          created_at: string
+          id: string
+          name: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          color?: number
+          created_at?: string
+          id?: string
+          name: string
+          user_id?: string
+        }
+        Update: {
+          color?: number
+          created_at?: string
+          id?: string
+          name?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       interactions: {
         Row: {
           created_at: string
@@ -70,12 +197,14 @@ export type Database = {
           city: string
           created_at: string
           fired_count: number
+          group_id: string | null
           handle: string
           id: string
           lane: string
           last_interaction_on: string | null
           name: string
           rehire_count: number
+          size: number
           status: string
           tags: string[]
           updated_at: string
@@ -86,12 +215,14 @@ export type Database = {
           city?: string
           created_at?: string
           fired_count?: number
+          group_id?: string | null
           handle?: string
           id?: string
           lane?: string
           last_interaction_on?: string | null
           name: string
           rehire_count?: number
+          size?: number
           status?: string
           tags?: string[]
           updated_at?: string
@@ -101,18 +232,28 @@ export type Database = {
           city?: string
           created_at?: string
           fired_count?: number
+          group_id?: string | null
           handle?: string
           id?: string
           lane?: string
           last_interaction_on?: string | null
           name?: string
           rehire_count?: number
+          size?: number
           status?: string
           tags?: string[]
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "people_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       status_events: {
         Row: {

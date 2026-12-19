@@ -69,9 +69,9 @@ export function Segmented<T extends string | number>({
               "h-8 min-w-9 rounded-sm border px-2.5 font-mono text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
               selected
                 ? o.tone === "positive"
-                  ? "border-positive bg-positive text-primary-foreground"
+                  ? "border-positive bg-positive text-background"
                   : o.tone === "danger"
-                    ? "border-danger bg-danger text-primary-foreground"
+                    ? "border-danger bg-danger text-background"
                     : "border-primary bg-primary text-primary-foreground"
                 : "border-input bg-card text-foreground hover:bg-accent",
             )}

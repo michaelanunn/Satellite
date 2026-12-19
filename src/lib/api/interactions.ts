@@ -119,3 +119,20 @@ export async function listAllInteractions(db: Db): Promise<Interaction[]> {
     if (rows.length === 0 || rows.length < size) return out;
   }
 }
+
+/** Appends a debrief; when the friction could not be resolved, the person joins the incompatible pile. */
+export async function logDebrief(
+  db: Db,
+  input: InteractionInput,
+  incompatible: boolean,
+): Promise<Interaction> {
+  const row = await appendInteraction(db, input);
+  if (incompatible) {
+    const { error } = await db
+      .from("people")
+      .update({ status: "fired_blocked" })
+      .eq("id", input.person_id);
+    if (error) fail("Saved the entry, but could not move them to the incompatible pile", error);
+  }
+  return row;
+}

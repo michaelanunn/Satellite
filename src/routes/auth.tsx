@@ -11,9 +11,9 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Sign in — Index Cards" },
+      { title: "Sign in — Satellite" },
       { name: "description", content: "Sign in to your private index cards with email or Google." },
-      { property: "og:title", content: "Sign in — Index Cards" },
+      { property: "og:title", content: "Sign in — Satellite" },
       {
         property: "og:description",
         content: "Sign in to your private index cards with email or Google.",
@@ -35,11 +35,11 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const enter = () => navigate({ to: "/debrief" });
+  const enter = () => navigate({ to: "/home" });
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/debrief", replace: true });
+      if (data.session) navigate({ to: "/home", replace: true });
     });
   }, [navigate]);
 
@@ -84,7 +84,7 @@ function AuthPage() {
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4 py-12">
       <Link to="/" className="mb-6 flex items-center justify-center gap-2">
         <BrandMark className="size-8" />
-        <span className="font-display text-xl">Index Cards</span>
+        <span className="font-display text-xl">Satellite</span>
       </Link>
       <div className="index-card p-6">
         <h1 className="font-display text-2xl">{title}</h1>

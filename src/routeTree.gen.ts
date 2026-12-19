@@ -15,7 +15,11 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
 import { Route as AuthenticatedDebriefRouteImport } from './routes/_authenticated/debrief'
+import { Route as AuthenticatedGoalsRouteImport } from './routes/_authenticated/goals'
+import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
 import { Route as AuthenticatedQueueRouteImport } from './routes/_authenticated/queue'
+import { Route as AuthenticatedRelationshipsRouteImport } from './routes/_authenticated/relationships'
+import { Route as AuthenticatedWorldRouteImport } from './routes/_authenticated/world'
 import { Route as AuthenticatedCardsIndexRouteImport } from './routes/_authenticated/cards.index'
 import { Route as AuthenticatedCardsPersonIdRouteImport } from './routes/_authenticated/cards.$personId'
 
@@ -48,9 +52,30 @@ const AuthenticatedDebriefRoute = AuthenticatedDebriefRouteImport.update({
   path: '/debrief',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedGoalsRoute = AuthenticatedGoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedHomeRoute = AuthenticatedHomeRouteImport.update({
+  id: '/home',
+  path: '/home',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedQueueRoute = AuthenticatedQueueRouteImport.update({
   id: '/queue',
   path: '/queue',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedRelationshipsRoute =
+  AuthenticatedRelationshipsRouteImport.update({
+    id: '/relationships',
+    path: '/relationships',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedWorldRoute = AuthenticatedWorldRouteImport.update({
+  id: '/world',
+  path: '/world',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedCardsIndexRoute = AuthenticatedCardsIndexRouteImport.update({
@@ -71,7 +96,11 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/debrief': typeof AuthenticatedDebriefRoute
+  '/goals': typeof AuthenticatedGoalsRoute
+  '/home': typeof AuthenticatedHomeRoute
   '/queue': typeof AuthenticatedQueueRoute
+  '/relationships': typeof AuthenticatedRelationshipsRoute
+  '/world': typeof AuthenticatedWorldRoute
   '/cards/$personId': typeof AuthenticatedCardsPersonIdRoute
   '/cards/': typeof AuthenticatedCardsIndexRoute
 }
@@ -81,7 +110,11 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/debrief': typeof AuthenticatedDebriefRoute
+  '/goals': typeof AuthenticatedGoalsRoute
+  '/home': typeof AuthenticatedHomeRoute
   '/queue': typeof AuthenticatedQueueRoute
+  '/relationships': typeof AuthenticatedRelationshipsRoute
+  '/world': typeof AuthenticatedWorldRoute
   '/cards/$personId': typeof AuthenticatedCardsPersonIdRoute
   '/cards': typeof AuthenticatedCardsIndexRoute
 }
@@ -93,7 +126,11 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/debrief': typeof AuthenticatedDebriefRoute
+  '/_authenticated/goals': typeof AuthenticatedGoalsRoute
+  '/_authenticated/home': typeof AuthenticatedHomeRoute
   '/_authenticated/queue': typeof AuthenticatedQueueRoute
+  '/_authenticated/relationships': typeof AuthenticatedRelationshipsRoute
+  '/_authenticated/world': typeof AuthenticatedWorldRoute
   '/_authenticated/cards/$personId': typeof AuthenticatedCardsPersonIdRoute
   '/_authenticated/cards/': typeof AuthenticatedCardsIndexRoute
 }
@@ -105,7 +142,11 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/audit'
     | '/debrief'
+    | '/goals'
+    | '/home'
     | '/queue'
+    | '/relationships'
+    | '/world'
     | '/cards/$personId'
     | '/cards/'
   fileRoutesByTo: FileRoutesByTo
@@ -115,7 +156,11 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/audit'
     | '/debrief'
+    | '/goals'
+    | '/home'
     | '/queue'
+    | '/relationships'
+    | '/world'
     | '/cards/$personId'
     | '/cards'
   id:
@@ -126,7 +171,11 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_authenticated/audit'
     | '/_authenticated/debrief'
+    | '/_authenticated/goals'
+    | '/_authenticated/home'
     | '/_authenticated/queue'
+    | '/_authenticated/relationships'
+    | '/_authenticated/world'
     | '/_authenticated/cards/$personId'
     | '/_authenticated/cards/'
   fileRoutesById: FileRoutesById
@@ -182,11 +231,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDebriefRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/goals': {
+      id: '/_authenticated/goals'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof AuthenticatedGoalsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/home': {
+      id: '/_authenticated/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof AuthenticatedHomeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/queue': {
       id: '/_authenticated/queue'
       path: '/queue'
       fullPath: '/queue'
       preLoaderRoute: typeof AuthenticatedQueueRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/relationships': {
+      id: '/_authenticated/relationships'
+      path: '/relationships'
+      fullPath: '/relationships'
+      preLoaderRoute: typeof AuthenticatedRelationshipsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/world': {
+      id: '/_authenticated/world'
+      path: '/world'
+      fullPath: '/world'
+      preLoaderRoute: typeof AuthenticatedWorldRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/cards/': {
@@ -209,7 +286,11 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
   AuthenticatedDebriefRoute: typeof AuthenticatedDebriefRoute
+  AuthenticatedGoalsRoute: typeof AuthenticatedGoalsRoute
+  AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedQueueRoute: typeof AuthenticatedQueueRoute
+  AuthenticatedRelationshipsRoute: typeof AuthenticatedRelationshipsRoute
+  AuthenticatedWorldRoute: typeof AuthenticatedWorldRoute
   AuthenticatedCardsPersonIdRoute: typeof AuthenticatedCardsPersonIdRoute
   AuthenticatedCardsIndexRoute: typeof AuthenticatedCardsIndexRoute
 }
@@ -217,7 +298,11 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
   AuthenticatedDebriefRoute: AuthenticatedDebriefRoute,
+  AuthenticatedGoalsRoute: AuthenticatedGoalsRoute,
+  AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedQueueRoute: AuthenticatedQueueRoute,
+  AuthenticatedRelationshipsRoute: AuthenticatedRelationshipsRoute,
+  AuthenticatedWorldRoute: AuthenticatedWorldRoute,
   AuthenticatedCardsPersonIdRoute: AuthenticatedCardsPersonIdRoute,
   AuthenticatedCardsIndexRoute: AuthenticatedCardsIndexRoute,
 }

@@ -36,17 +36,18 @@ export function PersonFields({ idPrefix, value, onChange, showName = true }: Pro
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {showName && (
-        <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor={`${idPrefix}-name`}>Name</Label>
-          <Input
-            id={`${idPrefix}-name`}
-            required
-            maxLength={200}
-            value={value.name}
-            onChange={(e) => set("name", e.target.value)}
-            className="bg-card"
-          />
-        </div>
+        <input
+          id={`${idPrefix}-name`}
+          aria-label="Name"
+          required
+          autoFocus
+          autoComplete="off"
+          maxLength={200}
+          value={value.name}
+          placeholder="Name"
+          onChange={(e) => set("name", e.target.value)}
+          className="w-full border-0 border-b border-border bg-transparent pb-1 font-display text-2xl outline-hidden placeholder:text-muted-foreground/60 focus-visible:border-ring sm:col-span-2"
+        />
       )}
       <div className="grid gap-1.5">
         <Label htmlFor={`${idPrefix}-handle`}>Handle / alias</Label>

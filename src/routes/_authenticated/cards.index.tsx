@@ -86,13 +86,13 @@ export const Route = createFileRoute("/_authenticated/cards/")({
   loaderDeps: ({ search }) => ({ filter: toFilter(search) }),
   head: () => ({
     meta: [
-      { title: "All cards — Index Cards" },
+      { title: "All cards — Satellite" },
       {
         name: "description",
         content:
           "Search every index card by name, handle, city or tag, and export or import them as Markdown.",
       },
-      { property: "og:title", content: "All cards — Index Cards" },
+      { property: "og:title", content: "All cards — Satellite" },
       {
         property: "og:description",
         content:
@@ -154,7 +154,7 @@ function CardsPage() {
   const exportAll = useMutation({
     mutationFn: () => exportMarkdown(supabase, todayIso()),
     onSuccess: (md) => {
-      downloadText(md, `index-cards-${todayIso()}.md`, "text/markdown;charset=utf-8");
+      downloadText(md, `satellite-${todayIso()}.md`, "text/markdown;charset=utf-8");
       toast.success("Export downloaded");
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Export failed"),

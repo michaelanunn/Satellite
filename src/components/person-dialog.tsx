@@ -79,10 +79,8 @@ export function PersonDialog({ open, onOpenChange, person, onSaved }: Props) {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <form onSubmit={onSubmit} className="grid gap-5">
           <DialogHeader>
-            <DialogTitle className="font-display text-2xl">
-              {person ? "Edit card" : "New card"}
-            </DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="sr-only">{person ? "Edit card" : "New card"}</DialogTitle>
+            <DialogDescription className="sr-only">
               {person
                 ? "Changing the status is recorded in this card's history."
                 : "Existing cards with a similar name show up as you type."}

@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -13,10 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { appendInteraction } from "@/lib/api/interactions";
+import { logDebrief } from "@/lib/api/interactions";
 import { createPerson } from "@/lib/api/people";
 import { DUPLICATE_SCORE, type PersonInput, type PersonMatch } from "@/lib/core/types";
-import { peopleSearchQuery, personLogQuery, recentLogQuery } from "@/lib/queries";
+import { frictionProblem } from "@/lib/core/world";
+import { peopleSearchQuery, personLogQuery } from "@/lib/queries";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useRedact } from "@/hooks/use-redact";
 import { cn } from "@/lib/utils";
@@ -24,12 +25,12 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/debrief")({
   head: () => ({
     meta: [
-      { title: "Debrief — Index Cards" },
+      { title: "Debrief — Satellite" },
       {
         name: "description",
         content: "Capture a call, date, interview or chance encounter in seconds.",
       },
-      { property: "og:title", content: "Debrief — Index Cards" },
+      { property: "og:title", content: "Debrief — Satellite" },
       {
         property: "og:description",
         content: "Capture a call, date, interview or chance encounter in seconds.",
@@ -38,7 +39,6 @@ export const Route = createFileRoute("/_authenticated/debrief")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(recentLogQuery()),
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
   component: DebriefPage,
@@ -109,7 +109,11 @@ function DebriefPage() {
       if (picked) person = picked;
       else if (newCard) person = await createPerson(supabase, { ...newCard, name: text });
       else throw new Error("Pick a card or create a new one first.");
-      await appendInteraction(supabase, { person_id: person.id, ...entry });
+      await logDebrief(
+        supabase,
+        { person_id: person.id, ...entry },
+        entry.friction === "incompatible",
+      );
       return person;
     },
     onSuccess: async (person) => {
@@ -128,6 +132,11 @@ function DebriefPage() {
       nameRef.current?.focus();
       return;
     }
+    const problem = frictionProblem(entry.friction, entry.next_action);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
     save.mutate();
   };
 
@@ -144,18 +153,19 @@ function DebriefPage() {
 
   return (
     <>
-      <PageHeader
-        title="Debrief"
-        lead="Who was it, how did it leave you, what happened. Save with ⌘ or Ctrl + Enter."
-      />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <PageHeader title="Debrief" lead="Who was it, and what is the good next move?" />
+      <div
+        className={cn("grid gap-6", picked ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : "max-w-2xl")}
+      >
         <form
           onSubmit={onSubmit}
           onKeyDown={onFormKeyDown}
           className="index-card grid gap-5 p-5 sm:p-6"
         >
           <div className="grid gap-1.5">
-            <Label htmlFor="debrief-person">Person</Label>
+            <Label htmlFor="debrief-person" className="sr-only">
+              Person
+            </Label>
             {picked ? (
               <div className="flex flex-wrap items-center gap-2 rounded-md border border-input bg-card px-3 py-2">
                 <span className="min-w-0 truncate font-display text-lg">
@@ -187,7 +197,7 @@ function DebriefPage() {
                   aria-autocomplete="list"
                   value={text}
                   maxLength={200}
-                  placeholder="Start typing a name or handle"
+                  placeholder="Start typing a name"
                   onChange={(e) => {
                     setText(e.target.value);
                     setActive(0);
@@ -284,18 +294,18 @@ function DebriefPage() {
           <EntryFields idPrefix="debrief" value={entry} onChange={setEntry} />
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-            <p className="font-mono text-xs text-muted-foreground">
-              ↑↓ choose · Enter pick · Esc clear person · ⌘/Ctrl + Enter save
-            </p>
+            <p className="font-mono text-xs text-muted-foreground">⌘/Ctrl + Enter to save</p>
             <Button type="submit" disabled={save.isPending}>
               {save.isPending ? "Saving…" : "Save entry"}
             </Button>
           </div>
         </form>
 
-        <aside className="grid content-start gap-6">
-          {picked ? <OnFile person={picked} /> : <RecentEntries />}
-        </aside>
+        {picked && (
+          <aside className="grid content-start gap-6">
+            <OnFile person={picked} />
+          </aside>
+        )}
       </div>
     </>
   );
@@ -325,25 +335,6 @@ function OnFile({ person }: { person: Picked }) {
       >
         Open the full card
       </Link>
-    </section>
-  );
-}
-
-function RecentEntries() {
-  const { data } = useSuspenseQuery(recentLogQuery());
-  const redact = useRedact();
-  return (
-    <section className="index-card p-4">
-      <h2 className="font-display text-xl">Recent debriefs</h2>
-      {data.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">
-          Nothing logged yet. Type a name on the left to start your first card.
-        </p>
-      ) : (
-        data.map((e) => (
-          <LogEntry key={e.id} entry={e} heading={redact.name(e.person_id, e.person_name)} />
-        ))
-      )}
     </section>
   );
 }

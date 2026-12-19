@@ -85,17 +85,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Index Cards — relationship index cards and debriefs" },
+      { title: "Satellite — the people in your orbit" },
       {
         name: "description",
         content:
-          "A private index-card system for the people in your life: quick debriefs, pattern warnings, a closure queue and an energy audit.",
+          "A private map of the people in your life: compact groups, goals, quick debriefs and the ecosystems they form.",
       },
-      { property: "og:title", content: "Index Cards — relationship index cards and debriefs" },
+      { property: "og:title", content: "Satellite — the people in your orbit" },
       {
         property: "og:description",
         content:
-          "A private index-card system for the people in your life: quick debriefs, pattern warnings, a closure queue and an energy audit.",
+          "A private map of the people in your life: compact groups, goals, quick debriefs and the ecosystems they form.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

@@ -28,12 +28,12 @@ export const Route = createFileRoute("/_authenticated/audit")({
   loaderDeps: ({ search }) => ({ days: parseDays(search.days) }),
   head: () => ({
     meta: [
-      { title: "Energy & inner-circle audit — Index Cards" },
+      { title: "Energy & inner-circle audit — Satellite" },
       {
         name: "description",
         content: "Who gives you energy and who drains it, weighted by recency and lane.",
       },
-      { property: "og:title", content: "Energy & inner-circle audit — Index Cards" },
+      { property: "og:title", content: "Energy & inner-circle audit — Satellite" },
       {
         property: "og:description",
         content: "Who gives you energy and who drains it, weighted by recency and lane.",
@@ -49,8 +49,8 @@ export const Route = createFileRoute("/_authenticated/audit")({
 });
 
 const VERDICT_TONE: Record<AuditVerdict, string> = {
-  inner_circle_drain: "bg-danger text-primary-foreground",
-  promote_candidate: "bg-positive text-primary-foreground",
+  inner_circle_drain: "bg-danger text-background",
+  promote_candidate: "bg-positive text-background",
   drain: "bg-danger-soft text-danger",
   charge: "bg-positive-soft text-positive",
   neutral: "bg-secondary text-muted-foreground",
