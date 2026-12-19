@@ -181,12 +181,22 @@ function GoalDialog({
       let person_ids = goal?.person_ids ?? [];
       // Names are hidden in the private view, so the people stay as they were.
       if (!redact.on) {
-        person_ids = [];
-        for (const name of splitNames(withNames)) {
+        // People already on the goal keep their own card while their name is still in the
+        // field; only what is left over is read as a comma list of other names.
+        let rest = withNames;
+        const kept: string[] = [];
+        for (const id of person_ids) {
+          const name = people.find((p) => p.id === id)?.name.trim();
+          const at = name ? rest.toLowerCase().indexOf(name.toLowerCase()) : -1;
+          if (!name || at === -1) continue;
+          kept.push(id);
+          rest = `${rest.slice(0, at)},${rest.slice(at + name.length)}`;
+        }
+        person_ids = kept;
+        for (const name of splitNames(rest)) {
           const existing = people.find((p) => p.name.trim().toLowerCase() === name.toLowerCase());
-          person_ids.push(
-            existing ? existing.id : (await createPerson(supabase, emptyPerson(name))).id,
-          );
+          const id = existing ? existing.id : (await createPerson(supabase, emptyPerson(name))).id;
+          if (!person_ids.includes(id)) person_ids.push(id);
         }
       }
       const input = { title, icon, notes, person_ids };

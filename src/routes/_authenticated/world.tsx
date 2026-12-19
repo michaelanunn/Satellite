@@ -89,6 +89,8 @@ function WorldPage() {
   const loose = people.filter((p) => !p.group_id || !groupById.has(p.group_id));
 
   const grow = useMutation({
+    // One at a time, so quick taps are saved in the order they were made.
+    scope: { id: "blob-size" },
     mutationFn: (v: { id: string; size: number }) => setPersonSize(supabase, v.id, v.size),
     onError: (e) => {
       toast.error(e instanceof Error ? e.message : "Could not save the size");

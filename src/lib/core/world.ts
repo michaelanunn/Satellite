@@ -50,16 +50,6 @@ export function blobDiameter(size: number): number {
   return 14 + clampBlobSize(size) * 4;
 }
 
-/** Ids of everyone connected to `personId`. */
-export function connectedIds(connections: readonly Connection[], personId: string): string[] {
-  const out: string[] = [];
-  for (const c of connections) {
-    if (c.a === personId) out.push(c.b);
-    else if (c.b === personId) out.push(c.a);
-  }
-  return out;
-}
-
 export interface Point {
   x: number;
   y: number;

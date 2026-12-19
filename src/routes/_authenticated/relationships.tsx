@@ -105,7 +105,8 @@ function RelationshipsPage() {
     onError,
   });
 
-  const q = (search.q ?? "").trim().toLowerCase();
+  // The private view hides names, so a typed name neither shows nor filters while it is on.
+  const q = redact.on ? "" : (search.q ?? "").trim().toLowerCase();
   const shown = q ? people.filter((p) => p.name.toLowerCase().includes(q)) : people;
   const inGroup = (id: string | null) => shown.filter((p) => p.group_id === id);
   const known = new Set(groups.map((g) => g.id));
@@ -127,7 +128,7 @@ function RelationshipsPage() {
           type="search"
           aria-label="Filter names"
           placeholder="Filter names"
-          value={search.q ?? ""}
+          value={redact.on ? "" : (search.q ?? "")}
           disabled={redact.on}
           onChange={(e) =>
             navigate({

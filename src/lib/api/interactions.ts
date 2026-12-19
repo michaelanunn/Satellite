@@ -61,21 +61,6 @@ export async function listInteractionsForPerson(
   return { rows: (data ?? []).map(toInteraction), total: count ?? 0 };
 }
 
-export interface RecentInteraction extends Interaction {
-  person_name: string;
-}
-
-export async function listRecentInteractions(db: Db, limit = 8): Promise<RecentInteraction[]> {
-  const { data, error } = await db
-    .from("interactions")
-    .select(`${COLS},people(name)`)
-    .order("created_at", { ascending: false })
-    .order("id")
-    .limit(limit);
-  if (error) fail("Could not load recent entries", error);
-  return (data ?? []).map((r) => ({ ...toInteraction(r), person_name: r.people?.name ?? "" }));
-}
-
 /** The log is append-only: entries can be added, never edited or removed. */
 export async function appendInteraction(db: Db, input: InteractionInput): Promise<Interaction> {
   const { data, error } = await db

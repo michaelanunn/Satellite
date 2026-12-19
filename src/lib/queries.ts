@@ -2,7 +2,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getEnergyAudit } from "@/lib/api/audit";
-import { listInteractionsForPerson, listRecentInteractions } from "@/lib/api/interactions";
+import { listInteractionsForPerson } from "@/lib/api/interactions";
 import {
   countByStatus,
   getPerson,
@@ -36,12 +36,6 @@ export const personLogQuery = (id: string) =>
   queryOptions({
     queryKey: ["interactions", "person", id],
     queryFn: () => listInteractionsForPerson(supabase, id),
-  });
-
-export const recentLogQuery = () =>
-  queryOptions({
-    queryKey: ["interactions", "recent"],
-    queryFn: () => listRecentInteractions(supabase, 8),
   });
 
 export const peopleSearchQuery = (q: string) =>
