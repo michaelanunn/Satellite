@@ -88,6 +88,34 @@ export type Database = {
           },
         ]
       }
+      goal_thoughts: {
+        Row: {
+          body: string
+          color: number
+          created_at: string
+          id: string
+          position: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          color?: number
+          created_at?: string
+          id?: string
+          position?: number
+          user_id?: string
+        }
+        Update: {
+          body?: string
+          color?: number
+          created_at?: string
+          id?: string
+          position?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       goals: {
         Row: {
           created_at: string
@@ -96,6 +124,7 @@ export type Database = {
           id: string
           image_path: string | null
           notes: string
+          one_liner: string
           ring: number
           start_month: string | null
           title: string
@@ -109,6 +138,7 @@ export type Database = {
           id?: string
           image_path?: string | null
           notes?: string
+          one_liner?: string
           ring?: number
           start_month?: string | null
           title: string
@@ -121,6 +151,7 @@ export type Database = {
           id?: string
           image_path?: string | null
           notes?: string
+          one_liner?: string
           ring?: number
           start_month?: string | null
           title?: string
@@ -132,6 +163,7 @@ export type Database = {
         Row: {
           color: number
           created_at: string
+          description: string
           id: string
           name: string
           ring: number
@@ -141,6 +173,7 @@ export type Database = {
         Insert: {
           color?: number
           created_at?: string
+          description?: string
           id?: string
           name: string
           ring?: number
@@ -149,6 +182,7 @@ export type Database = {
         Update: {
           color?: number
           created_at?: string
+          description?: string
           id?: string
           name?: string
           ring?: number
@@ -276,6 +310,64 @@ export type Database = {
           },
         ]
       }
+      person_thoughts: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          person_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          person_id: string
+          user_id?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          person_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "person_thoughts_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quotes: {
+        Row: {
+          author: string
+          body: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author?: string
+          body: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Update: {
+          author?: string
+          body?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       status_events: {
         Row: {
           created_at: string
@@ -342,7 +434,11 @@ export type Database = {
       }
       user_settings: {
         Row: {
+          hidden_goals: string[]
+          hidden_notes: string[]
           note_order: string[]
+          notes_doc: Json | null
+          orbit_description: string
           orbit_name: string
           orbit_ring: number
           updated_at: string
@@ -350,14 +446,22 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          hidden_goals?: string[]
+          hidden_notes?: string[]
           note_order?: string[]
+          notes_doc?: Json | null
+          orbit_description?: string
           orbit_name?: string
           orbit_ring?: number
           updated_at?: string
           user_id?: string
         }
         Update: {
+          hidden_goals?: string[]
+          hidden_notes?: string[]
           note_order?: string[]
+          notes_doc?: Json | null
+          orbit_description?: string
           orbit_name?: string
           orbit_ring?: number
           updated_at?: string

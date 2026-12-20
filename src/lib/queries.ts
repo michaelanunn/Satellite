@@ -13,7 +13,10 @@ import {
 } from "@/lib/api/people";
 import { listGoals } from "@/lib/api/goals";
 import { listConnections, listGroups } from "@/lib/api/groups";
-import { getSettings } from "@/lib/api/settings";
+import { listGoalThoughts } from "@/lib/api/goal-thoughts";
+import { listQuotes } from "@/lib/api/quotes";
+import { getNotesDoc, getSettings } from "@/lib/api/settings";
+import { listThoughts } from "@/lib/api/thoughts";
 import { listSpots } from "@/lib/api/spots";
 import { listTerrain } from "@/lib/api/terrain";
 import type { Status } from "@/lib/core/types";
@@ -73,3 +76,21 @@ export const spotsQuery = () =>
 
 export const settingsQuery = () =>
   queryOptions({ queryKey: ["settings"], queryFn: () => getSettings(supabase) });
+
+export const thoughtsQuery = () =>
+  queryOptions({ queryKey: ["thoughts"], queryFn: () => listThoughts(supabase) });
+
+export const quotesQuery = () =>
+  queryOptions({ queryKey: ["quotes"], queryFn: () => listQuotes(supabase) });
+
+export const goalThoughtsQuery = () =>
+  queryOptions({ queryKey: ["goal-thoughts"], queryFn: () => listGoalThoughts(supabase) });
+
+/** Read fresh each time the notes page opens, so the editor never starts from an old copy. */
+export const notesDocQuery = () =>
+  queryOptions({
+    queryKey: ["notes-doc"],
+    queryFn: () => getNotesDoc(supabase),
+    staleTime: 0,
+    gcTime: 0,
+  });

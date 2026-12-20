@@ -17,6 +17,8 @@ export interface Group {
   name: string;
   color: number;
   ring: number;
+  /** What this circle of people is about, opened by holding its title. */
+  description: string;
 }
 
 export interface Connection {
@@ -29,6 +31,8 @@ export interface Goal {
   id: string;
   title: string;
   icon: string;
+  /** The goal in one line. */
+  one_liner: string;
   notes: string;
   /** Timeline as "YYYY-MM" months; either end may be open. */
   start_month: string | null;
@@ -43,6 +47,7 @@ export interface Goal {
 export interface GoalInput {
   title: string;
   icon: string;
+  one_liner: string;
   notes: string;
   start_month: string | null;
   end_month: string | null;
@@ -52,6 +57,7 @@ export interface GoalInput {
 /** A new goal's icon until another emoji is picked. */
 export const GOAL_ICON_DEFAULT = "✨";
 export const GOAL_NOTES_MAX = 20000;
+export const GOAL_ONE_LINER_MAX = 300;
 
 export function clampBlobSize(n: number): number {
   if (!Number.isFinite(n)) return BLOB_START;
@@ -270,10 +276,23 @@ export interface Settings {
   orbit_ring: number;
   /** Sticky notes in the order they were arranged: group ids, and ORBIT_KEY for the orbit. */
   note_order: string[];
+  /** The description of the note for people outside every group. */
+  orbit_description: string;
+  /** Sticky notes (group ids, ORBIT_KEY) filtered out of the Relationships page. */
+  hidden_notes: string[];
+  /** Goals (ids) filtered out of the Goals page. */
+  hidden_goals: string[];
 }
 
 export const ORBIT_KEY = "orbit";
-export const DEFAULT_SETTINGS: Settings = { orbit_name: ORBIT_NAME, orbit_ring: 0, note_order: [] };
+export const DEFAULT_SETTINGS: Settings = {
+  orbit_name: ORBIT_NAME,
+  orbit_ring: 0,
+  note_order: [],
+  orbit_description: "",
+  hidden_notes: [],
+  hidden_goals: [],
+};
 
 /** Notes in their arranged order; ones that were never arranged follow in the order given. */
 export function orderNotes(keys: readonly string[], saved: readonly string[]): string[] {

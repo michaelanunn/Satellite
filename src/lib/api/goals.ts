@@ -1,6 +1,7 @@
 import {
   GOAL_ICON_DEFAULT,
   GOAL_NOTES_MAX,
+  GOAL_ONE_LINER_MAX,
   WORLD_RINGS,
   goalSpanProblem,
   isMonth,
@@ -23,6 +24,7 @@ function clean(input: GoalInput) {
     start_month,
     end_month,
     icon: input.icon.trim().slice(0, 16) || GOAL_ICON_DEFAULT,
+    one_liner: input.one_liner.replace(/\s+/g, " ").trim().slice(0, GOAL_ONE_LINER_MAX),
     notes: input.notes.trim().slice(0, GOAL_NOTES_MAX),
   };
 }
@@ -30,7 +32,7 @@ function clean(input: GoalInput) {
 export async function listGoals(db: Db): Promise<Goal[]> {
   const { data, error } = await db
     .from("goals")
-    .select("id,title,icon,notes,start_month,end_month,ring,image_path,goal_people(person_id)")
+    .select("id,title,icon,one_liner,notes,start_month,end_month,ring,image_path,goal_people(person_id)")
     .order("created_at")
     .order("id")
     .limit(500);
@@ -49,6 +51,7 @@ export async function listGoals(db: Db): Promise<Goal[]> {
     id: g.id,
     title: g.title,
     icon: g.icon,
+    one_liner: g.one_liner,
     notes: g.notes,
     start_month: g.start_month,
     end_month: g.end_month,

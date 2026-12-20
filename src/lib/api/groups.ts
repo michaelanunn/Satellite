@@ -1,3 +1,4 @@
+import { GROUP_DESCRIPTION_MAX } from "@/lib/core/home";
 import {
   GROUP_COLORS,
   WORLD_RINGS,
@@ -10,7 +11,7 @@ import { fail, type Db } from "./client";
 export async function listGroups(db: Db): Promise<Group[]> {
   const { data, error } = await db
     .from("groups")
-    .select("id,name,color,ring")
+    .select("id,name,color,ring,description")
     .order("created_at")
     .order("id")
     .limit(500);
@@ -27,7 +28,7 @@ export async function createGroup(db: Db, name: string, color: number): Promise<
       name: clean,
       color: ((Math.round(color) % GROUP_COLORS) + GROUP_COLORS) % GROUP_COLORS,
     })
-    .select("id,name,color,ring")
+    .select("id,name,color,ring,description")
     .single();
   if (error || !data) fail("Could not create the group", error);
   return data;
@@ -44,6 +45,14 @@ export async function setGroupColor(db: Db, id: string, color: number): Promise<
   const clean = ((Math.round(color) % GROUP_COLORS) + GROUP_COLORS) % GROUP_COLORS;
   const { error } = await db.from("groups").update({ color: clean }).eq("id", id);
   if (error) fail("Could not change the colour", error);
+}
+
+export async function setGroupDescription(db: Db, id: string, description: string): Promise<void> {
+  const { error } = await db
+    .from("groups")
+    .update({ description: description.slice(0, GROUP_DESCRIPTION_MAX) })
+    .eq("id", id);
+  if (error) fail("Could not save the description", error);
 }
 
 const cleanRing = (ring: number) => Math.max(0, Math.min(WORLD_RINGS - 1, Math.round(ring) || 0));
