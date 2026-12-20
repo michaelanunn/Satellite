@@ -2,7 +2,7 @@ import { cardsToMarkdown, type CardExport } from "@/lib/core/markdown";
 import type { InteractionInput } from "@/lib/core/types";
 import type { Db } from "./client";
 import { appendInteractions, listAllInteractions } from "./interactions";
-import { createPerson, listAllPeople } from "./people";
+import { createPerson, listAllPeople, updatePerson } from "./people";
 
 export async function loadCardsForExport(db: Db): Promise<CardExport[]> {
   const [people, interactions] = await Promise.all([listAllPeople(db), listAllInteractions(db)]);
@@ -17,6 +17,7 @@ export async function loadCardsForExport(db: Db): Promise<CardExport[]> {
       tags: p.tags,
       fired_count: p.fired_count,
       rehire_count: p.rehire_count,
+      notes: p.notes,
       entries: [],
     };
     byPerson.set(p.id, card);
@@ -55,11 +56,14 @@ const entryKey = (personId: string, on: string, kind: string, notes: string) =>
 /**
  * Adds cards and log entries from a parsed Markdown file. Cards that already exist
  * (same name and handle) are reused, and entries already in their log are skipped,
- * so importing the same file twice changes nothing.
+ * so importing the same file twice changes nothing. A person's notes are brought in
+ * only when their page here has none.
  */
 export async function importCards(db: Db, cards: readonly CardExport[]): Promise<ImportSummary> {
   const [people, interactions] = await Promise.all([listAllPeople(db), listAllInteractions(db)]);
   const known = new Map(people.map((p) => [personKey(p.name, p.handle), p.id]));
+  // Notes from the file fill an empty page; notes already written here are never replaced.
+  const hasNotes = new Set(people.filter((p) => p.notes.trim()).map((p) => p.id));
   const seen = new Set(
     interactions.map((i) => entryKey(i.person_id, i.occurred_on, i.kind, i.raw_notes)),
   );
@@ -93,6 +97,10 @@ export async function importCards(db: Db, cards: readonly CardExport[]): Promise
       personId = created.id;
       known.set(key, personId);
       summary.cardsCreated += 1;
+    }
+    if (card.notes.trim() && !hasNotes.has(personId)) {
+      await updatePerson(db, personId, { notes: card.notes });
+      hasNotes.add(personId);
     }
     for (const e of card.entries) {
       const k = entryKey(personId, e.occurred_on, e.kind, e.raw_notes);

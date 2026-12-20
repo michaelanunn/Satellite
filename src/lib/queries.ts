@@ -8,21 +8,13 @@ import {
   getPerson,
   getPersonHistory,
   listAllPeople,
-  listPeople,
   listQueue,
   searchPeople,
-  type PeopleFilter,
 } from "@/lib/api/people";
 import { listGoals } from "@/lib/api/goals";
 import { listConnections, listGroups } from "@/lib/api/groups";
 import { listTerrain } from "@/lib/api/terrain";
 import type { Status } from "@/lib/core/types";
-
-export const peopleListQuery = (filter: PeopleFilter) =>
-  queryOptions({
-    queryKey: ["people", "list", filter],
-    queryFn: () => listPeople(supabase, filter),
-  });
 
 export const personQuery = (id: string) =>
   queryOptions({ queryKey: ["people", "one", id], queryFn: () => getPerson(supabase, id) });

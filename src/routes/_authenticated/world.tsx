@@ -164,6 +164,12 @@ function WorldPage() {
         ),
       );
     },
+    onSuccess: (_d, v) => {
+      const person = personById.get(v.personId);
+      const goal = goals.find((g) => g.id === v.goalId);
+      if (person && goal)
+        toast.success(`${redact.name(person.id, person.name)} joined ${goal.title}`);
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["goals"] }),
     onError,
   });
@@ -200,7 +206,6 @@ function WorldPage() {
       const goal = goals.find((g) => g.id === id);
       if (!goal || goal.person_ids.includes(p.id)) return;
       joinGoal.mutate({ goalId: goal.id, personId: p.id });
-      toast.success(`${redact.name(p.id, p.name)} joined ${goal.title}`);
     } else if (kind === "group") {
       const groupId = id || null;
       if (homeOf(p) !== groupId) moveHome.mutate({ personId: p.id, groupId });
@@ -526,7 +531,7 @@ function WorldPage() {
                   variant="ghost"
                   size="sm"
                   className="h-8"
-                  disabled={terrain.length === 0 || wipe.isPending}
+                  disabled={terrain.length === 0 || pending.length > 0 || wipe.isPending}
                   onClick={() => (confirmClear ? wipe.mutate() : setConfirmClear(true))}
                 >
                   {confirmClear ? "Really clear all?" : "Clear"}

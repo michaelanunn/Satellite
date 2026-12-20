@@ -29,12 +29,17 @@ export interface CardExport {
   tags: string[];
   fired_count: number;
   rehire_count: number;
+  /** Free-form notes from the person's page. */
+  notes: string;
   entries: EntryExport[];
 }
 
 const oneLine = (s: string) => s.replace(/\s*\n\s*/g, " ").trim();
 const escapeNote = (line: string) => (/^\\*#/.test(line) ? `\\${line}` : line);
 const unescapeNote = (line: string) => (/^\\+#/.test(line) ? line.slice(1) : line);
+
+/** Opens a person's own notes; log entries use "### <date> | …" headings instead. */
+const NOTES_HEADING = "### Notes";
 
 export function cardsToMarkdown(cards: readonly CardExport[], exportedOn: string): string {
   const out: string[] = [
@@ -53,6 +58,13 @@ export function cardsToMarkdown(cards: readonly CardExport[], exportedOn: string
     out.push(`- fired_count: ${c.fired_count}`);
     out.push(`- rehire_count: ${c.rehire_count}`);
     out.push("");
+    const personNotes = c.notes.replace(/\r\n?/g, "\n").trim();
+    if (personNotes) {
+      out.push(NOTES_HEADING);
+      out.push("");
+      for (const line of personNotes.split("\n")) out.push(escapeNote(line));
+      out.push("");
+    }
     for (const e of c.entries) {
       out.push(
         `### ${e.occurred_on} | ${e.kind} | energy ${formatEnergy(e.energy_delta)} | self_betrayal ${
@@ -90,7 +102,8 @@ export function parseCardsMarkdown(md: string): ParsedMarkdown {
   let card: CardExport | null = null;
   let entry: EntryExport | null = null;
   let notes: string[] = [];
-  let mode: "none" | "cardMeta" | "entryMeta" | "notes" = "none";
+  let mode: "none" | "cardMeta" | "cardNotes" | "entryMeta" | "notes" = "none";
+  let cardNotes: string[] = [];
 
   const flushEntry = () => {
     if (card && entry) {
@@ -100,8 +113,13 @@ export function parseCardsMarkdown(md: string): ParsedMarkdown {
     entry = null;
     notes = [];
   };
+  const flushCardNotes = () => {
+    if (card && cardNotes.length > 0) card.notes = cardNotes.join("\n").trim().slice(0, 20000);
+    cardNotes = [];
+  };
   const flushCard = () => {
     flushEntry();
+    flushCardNotes();
     if (card) cards.push(card);
     card = null;
   };
@@ -120,13 +138,21 @@ export function parseCardsMarkdown(md: string): ParsedMarkdown {
         tags: [],
         fired_count: 0,
         rehire_count: 0,
+        notes: "",
         entries: [],
       };
       mode = "cardMeta";
       continue;
     }
+    if (card && line.trimEnd() === NOTES_HEADING) {
+      flushEntry();
+      flushCardNotes();
+      mode = "cardNotes";
+      continue;
+    }
     if (h3 && card) {
       flushEntry();
+      flushCardNotes();
       const parts = (h3[1] ?? "").split("|").map((p) => p.trim());
       const date = parts[0] ?? "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
@@ -166,6 +192,11 @@ export function parseCardsMarkdown(md: string): ParsedMarkdown {
         if (isStatus(value)) card.status = value;
         else warnings.push(`${card.name}: unknown status "${value}", set to prospect.`);
       }
+      continue;
+    }
+
+    if (mode === "cardNotes") {
+      cardNotes.push(unescapeNote(line));
       continue;
     }
 

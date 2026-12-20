@@ -98,6 +98,7 @@ describe("markdown export and import", () => {
       tags: ["vip", "old friend"],
       fired_count: 2,
       rehire_count: 1,
+      notes: "Met at Oxford.\n### Notes\n## not a person\n\nLikes long games.",
       entries: [
         {
           occurred_on: "2026-12-01",
@@ -125,6 +126,14 @@ describe("markdown export and import", () => {
     const parsed = parseCardsMarkdown(cardsToMarkdown(cards, "2026-12-18"));
     expect(parsed.warnings).toEqual([]);
     expect(parsed.cards).toEqual(cards);
+  });
+
+  it("still reads a file exported before people had notes", () => {
+    const parsed = parseCardsMarkdown(
+      "## Sam\n- handle: s\n\n### 2026-12-01 | call | energy +1\n- next: x\n\nhello\n",
+    );
+    expect(parsed.cards[0]).toMatchObject({ name: "Sam", notes: "" });
+    expect(parsed.cards[0]?.entries[0]?.raw_notes).toBe("hello");
   });
 
   it("falls back and warns on unknown lane, status and dates", () => {
