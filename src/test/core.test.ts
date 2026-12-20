@@ -276,6 +276,9 @@ describe("world circles", () => {
       start_month: null,
       end_month: null,
       person_ids: ["carl"],
+      ring: 0,
+      image_path: null,
+      image_url: null,
     };
     const on = peopleOnProjects([goal]);
     expect(on.has("carl")).toBe(true);
@@ -296,6 +299,59 @@ describe("world circles", () => {
     expect(placed.get("b")).toEqual({ x: -500, y: 900 });
     expect(placed.get("a")).toEqual({ x: 50, y: 50 });
     // "c" stays where it would be if "b" had never been dragged: the start of the next row.
-    expect(placed.get("c")).toEqual({ x: 50, y: 440 });
+    expect(placed.get("c")).toEqual({ x: 50, y: 448 });
+  });
+});
+
+import {
+  moveNote,
+  monthMatches,
+  nextRing,
+  orderNotes,
+  personOfDay,
+  WORLD_RINGS,
+} from "@/lib/core/world";
+
+describe("sticky note order", () => {
+  it("puts a dragged note in the place of the note it was dropped on", () => {
+    expect(moveNote(["a", "b", "c", "d"], "d", "b")).toEqual(["a", "d", "b", "c"]);
+    expect(moveNote(["a", "b", "c", "d"], "a", "c")).toEqual(["b", "c", "a", "d"]);
+    expect(moveNote(["a", "b"], "a", "a")).toEqual(["a", "b"]);
+  });
+
+  it("keeps the arranged order and adds notes that were never arranged at the end", () => {
+    expect(orderNotes(["a", "b", "c"], ["c", "gone", "a"])).toEqual(["c", "a", "b"]);
+  });
+});
+
+describe("goal timeline quick typing", () => {
+  it("filters for December when dec is typed", () => {
+    const months = ["2026-08", "2026-12", "2027-02", "2027-12"];
+    expect(months.filter((m) => monthMatches(m, "dec"))).toEqual(["2026-12", "2027-12"]);
+    expect(months.filter((m) => monthMatches(m, "Dec 27"))).toEqual(["2027-12"]);
+    expect(months.filter((m) => monthMatches(m, ""))).toEqual(months);
+  });
+});
+
+describe("decorative rings", () => {
+  it("moves to the next ring and takes it off after the last one", () => {
+    expect(nextRing(0)).toBe(1);
+    expect(nextRing(WORLD_RINGS - 1)).toBe(0);
+  });
+});
+
+describe("person of the day", () => {
+  const people = ["a", "b", "c", "d", "e", "f", "g"].map((id) => ({ id }));
+
+  it("is the same person all day, whatever order the list is in", () => {
+    const first = personOfDay(people, "2026-12-19");
+    expect(first).not.toBeNull();
+    expect(personOfDay([...people].reverse(), "2026-12-19")).toBe(first);
+  });
+
+  it("changes from day to day and is nobody when there is no one", () => {
+    const days = Array.from({ length: 14 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+    expect(new Set(days.map((d) => personOfDay(people, d)?.id)).size).toBeGreaterThan(2);
+    expect(personOfDay([], "2026-12-19")).toBeNull();
   });
 });

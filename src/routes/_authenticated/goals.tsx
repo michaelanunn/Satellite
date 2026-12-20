@@ -1,24 +1,27 @@
 import { createFileRoute, useBlocker } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { EmojiField } from "@/components/emoji-field";
+import { GoalIcon } from "@/components/goal-icon";
 import { emptyPerson } from "@/components/person-fields";
 import { PersonName } from "@/components/person-panel";
 import { PageHeader, RouteError, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SheetTitle } from "@/components/ui/sheet";
 import { SidePage } from "@/components/side-page";
 import { supabase } from "@/integrations/supabase/client";
-import { createGoal, deleteGoal, updateGoal } from "@/lib/api/goals";
+import { createGoal, deleteGoal, setGoalImage, updateGoal } from "@/lib/api/goals";
 import { createPerson } from "@/lib/api/people";
 import type { Person } from "@/lib/core/types";
 import {
@@ -27,10 +30,12 @@ import {
   formatGoalSpan,
   formatMonth,
   goalSpanProblem,
+  monthMatches,
   splitNames,
   timelineMonths,
   type Goal,
 } from "@/lib/core/world";
+import { squareImage } from "@/lib/image";
 import { allPeopleQuery, goalsQuery } from "@/lib/queries";
 import { useRedact } from "@/hooks/use-redact";
 
@@ -104,15 +109,21 @@ function GoalsPage() {
               return p ? [p] : [];
             });
             return (
-              <li key={g.id} className="index-card flex gap-3 p-4">
-                <span className="text-3xl leading-none" aria-hidden="true">
-                  {g.icon}
-                </span>
+              // The whole card opens the goal; the title is the same thing for the keyboard.
+              <li
+                key={g.id}
+                onClick={() => edit(g)}
+                className="index-card flex cursor-pointer gap-3 p-4 transition-colors hover:bg-accent/40"
+              >
+                <GoalIcon icon={g.icon} imageUrl={g.image_url} className="size-9 text-3xl" />
                 <div className="min-w-0 flex-1">
                   <h2 className="font-display text-xl leading-tight break-words">
                     <button
                       type="button"
-                      onClick={() => edit(g)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        edit(g);
+                      }}
                       className="cursor-pointer text-left underline-offset-4 hover:underline"
                     >
                       {g.title}
@@ -124,7 +135,10 @@ function GoalsPage() {
                     </p>
                   )}
                   {withPeople.length > 0 && (
-                    <p className="mt-1 text-sm text-muted-foreground">
+                    <p
+                      className="mt-1 text-sm text-muted-foreground"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       with{" "}
                       {withPeople.map((p, i) => (
                         <span key={p.id}>
@@ -149,17 +163,11 @@ function GoalsPage() {
                     variant="ghost"
                     size="icon"
                     className="size-7"
-                    aria-label={`Edit ${g.title}`}
-                    onClick={() => edit(g)}
-                  >
-                    <Pencil />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7"
                     aria-label={`Delete ${g.title}`}
-                    onClick={() => remove.mutate(g.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      remove.mutate(g.id);
+                    }}
                   >
                     <Trash2 />
                   </Button>
@@ -171,7 +179,12 @@ function GoalsPage() {
       )}
 
       <GoalPage
-        target={editing}
+        // The open goal follows the list, so a new picture shows straight away.
+        target={
+          editing === null || editing === "new"
+            ? editing
+            : (goals.find((g) => g.id === editing.id) ?? editing)
+        }
         people={people}
         dirty={dirty}
         onClose={() => edit(null)}
@@ -234,9 +247,19 @@ function GoalPage({
         goal?.end_month ?? null,
       ]),
     );
-    // Prefill only when the page opens.
+    // Prefill only when the page opens, not each time the list behind it refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target]);
+  }, [target === null ? null : target === "new" ? "new" : target.id]);
+
+  const picture = useMutation({
+    mutationFn: async (file: File | null) => {
+      if (!goal) return;
+      await setGoalImage(supabase, goal.id, file ? await squareImage(file) : null);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["goals"] }),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save the picture"),
+  });
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -285,7 +308,49 @@ function GoalPage({
     <SidePage open={target !== null} onClose={onClose}>
       <form onSubmit={onSubmit} className="flex min-h-full flex-col px-8 pt-12 sm:px-14">
         <SheetTitle className="sr-only">{goal ? "Edit goal" : "New goal"}</SheetTitle>
-        <EmojiField value={icon} onChange={setIcon} />
+        {goal?.image_url ? (
+          <GoalIcon icon={icon} imageUrl={goal.image_url} className="size-14" />
+        ) : (
+          <EmojiField value={icon} onChange={setIcon} />
+        )}
+        {goal && (
+          <div className="mt-1 flex gap-3 text-xs text-muted-foreground">
+            <button
+              type="button"
+              disabled={picture.isPending}
+              onClick={() => fileRef.current?.click()}
+              className="underline-offset-2 hover:text-foreground hover:underline"
+            >
+              {picture.isPending
+                ? "Saving picture…"
+                : goal.image_url
+                  ? "Change picture"
+                  : "Use your own picture"}
+            </button>
+            {goal.image_url && !picture.isPending && (
+              <button
+                type="button"
+                onClick={() => picture.mutate(null)}
+                className="underline-offset-2 hover:text-foreground hover:underline"
+              >
+                Back to the emoji
+              </button>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              tabIndex={-1}
+              aria-label="Picture for this goal"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) picture.mutate(file);
+              }}
+            />
+          </div>
+        )}
         <input
           aria-label="Goal"
           required
@@ -300,9 +365,9 @@ function GoalPage({
         <div className="mt-5 grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
           <span className="text-muted-foreground">Timeline</span>
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-            <MonthSelect label="Starts" value={start} onChange={setStart} />
+            <MonthPicker label="Starts" value={start} onChange={setStart} />
             <span className="text-muted-foreground">–</span>
-            <MonthSelect label="Ends" value={end} onChange={setEnd} />
+            <MonthPicker label="Ends" value={end} onChange={setEnd} />
           </div>
           {spanProblem && <p className="col-start-2 text-xs text-danger">{spanProblem}</p>}
           {!redact.on && (
@@ -310,15 +375,7 @@ function GoalPage({
               <label htmlFor="goal-with" className="text-muted-foreground">
                 With
               </label>
-              <input
-                id="goal-with"
-                value={withNames}
-                onChange={(e) => setWithNames(e.target.value)}
-                placeholder="Carl Perry, …"
-                title="Separate names with commas. A new name gets its own page."
-                autoComplete="off"
-                className="h-9 w-full rounded-sm border-0 bg-transparent px-1 outline-hidden placeholder:text-muted-foreground/60 hover:bg-accent/50 focus-visible:bg-accent/50"
-              />
+              <NamesField value={withNames} onChange={setWithNames} people={people} />
             </>
           )}
         </div>
@@ -349,9 +406,105 @@ function GoalPage({
   );
 }
 
-const NO_MONTH = "none";
+/** Names separated by commas; while typing, people already on file are offered. */
+function NamesField({
+  value,
+  onChange,
+  people,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  people: Person[];
+}) {
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(-1);
+  // Only the name being typed, after the last comma, is searched for.
+  const cut = value.lastIndexOf(",") + 1;
+  const typed = value.slice(cut).trim().toLowerCase();
+  const taken = new Set(splitNames(value.slice(0, cut)).map((n) => n.toLowerCase()));
+  const options = focused
+    ? splitNames(people.map((p) => p.name).join("\n"))
+        .filter((n) => {
+          const lower = n.toLowerCase();
+          return lower.includes(typed) && lower !== typed && !taken.has(lower);
+        })
+        .slice(0, 7)
+    : [];
+  const choose = (name: string) => {
+    const head = value.slice(0, cut).trimEnd();
+    onChange(`${head}${head ? " " : ""}${name}, `);
+    setActive(-1);
+  };
 
-function MonthSelect({
+  return (
+    <div className="relative">
+      <input
+        id="goal-with"
+        role="combobox"
+        aria-expanded={options.length > 0}
+        aria-controls="goal-with-options"
+        aria-autocomplete="list"
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setActive(-1);
+        }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onKeyDown={(e) => {
+          if (options.length === 0) return;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const step = e.key === "ArrowDown" ? 1 : -1;
+            setActive(
+              (i) => (i + step + options.length + (i < 0 && step < 0 ? 1 : 0)) % options.length,
+            );
+          } else if (e.key === "Enter" && active >= 0) {
+            e.preventDefault();
+            const name = options[active];
+            if (name) choose(name);
+          } else if (e.key === "Escape") {
+            // Only the suggestions close, not the goal page.
+            e.stopPropagation();
+            setFocused(false);
+          }
+        }}
+        title="Separate names with commas. A new name gets its own page."
+        autoComplete="off"
+        className="h-9 w-full rounded-sm border-0 bg-transparent px-1 outline-hidden hover:bg-accent/50 focus-visible:bg-accent/50"
+      />
+      {options.length > 0 && (
+        <ul
+          id="goal-with-options"
+          role="listbox"
+          aria-label="People you know"
+          className="absolute top-full left-0 z-10 mt-1 w-full overflow-hidden rounded-sm border border-border bg-popover py-1 shadow-card"
+        >
+          {options.map((name, i) => (
+            <li key={name} role="option" aria-selected={i === active}>
+              <button
+                type="button"
+                tabIndex={-1}
+                // Keeps the typing field focused, so the list stays open for the click.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(name)}
+                className={
+                  "block w-full truncate px-2 py-1.5 text-left hover:bg-accent" +
+                  (i === active ? " bg-accent" : "")
+                }
+              >
+                {name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** A month you can pick from the list or find by typing, e.g. "dec" for December. */
+function MonthPicker({
   label,
   value,
   onChange,
@@ -360,24 +513,66 @@ function MonthSelect({
   value: string | null;
   onChange: (month: string | null) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const now = new Date();
   // Six months back from today, then the years ahead.
   const months = timelineMonths(now.getFullYear(), now.getMonth() + 1);
   // A month saved outside the offered range still has to show.
   const options = value && !months.includes(value) ? [value, ...months].sort() : months;
+  const shown = options.filter((m) => monthMatches(m, query.trim()));
+  const choose = (month: string | null) => {
+    onChange(month);
+    setOpen(false);
+    setQuery("");
+  };
   return (
-    <Select value={value ?? NO_MONTH} onValueChange={(v) => onChange(v === NO_MONTH ? null : v)}>
-      <SelectTrigger aria-label={label} className="h-9 bg-card">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent className="max-h-72">
-        <SelectItem value={NO_MONTH}>{label}: not set</SelectItem>
-        {options.map((m) => (
-          <SelectItem key={m} value={m}>
-            {formatMonth(m)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          // Typing on the closed field starts the search straight away.
+          onKeyDown={(e) => {
+            if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey || e.altKey) return;
+            e.preventDefault();
+            setQuery(e.key);
+            setOpen(true);
+          }}
+          className="flex h-9 w-full items-center justify-between gap-2 rounded-sm border border-input bg-card px-3 text-left text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className={value ? "truncate" : "truncate text-muted-foreground"}>
+            {value ? formatMonth(value) : label}
+          </span>
+          <ChevronDown className="size-4 shrink-0 opacity-50" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-56 p-0">
+        <Command shouldFilter={false} label={`${label}: type a month`}>
+          <CommandInput value={query} onValueChange={setQuery} placeholder="Type a month" />
+          <CommandList className="max-h-64">
+            <CommandEmpty>No month found.</CommandEmpty>
+            <CommandGroup>
+              {!query.trim() && value && (
+                <CommandItem value="none" onSelect={() => choose(null)}>
+                  Not set
+                </CommandItem>
+              )}
+              {shown.map((m) => (
+                <CommandItem key={m} value={m} onSelect={() => choose(m)}>
+                  {formatMonth(m)}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

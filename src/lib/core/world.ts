@@ -4,7 +4,11 @@ export const BLOB_MIN = 1;
 export const BLOB_MAX = 10;
 /** Everyone starts neutral. */
 export const BLOB_START = 5;
-export const GROUP_COLORS = 6;
+/** Three rows of six: the original shades, their pastel versions, their pigmented versions. */
+export const GROUP_COLORS = 18;
+export const GROUP_COLOR_ROW = 6;
+/** Decorative rings a circle or a person can wear in the World; 0 is none. */
+export const WORLD_RINGS = 6;
 /** What people outside every group are called. */
 export const ORBIT_NAME = "Orbit of support";
 
@@ -12,6 +16,7 @@ export interface Group {
   id: string;
   name: string;
   color: number;
+  ring: number;
 }
 
 export interface Connection {
@@ -29,6 +34,10 @@ export interface Goal {
   start_month: string | null;
   end_month: string | null;
   person_ids: string[];
+  ring: number;
+  /** The owner's own picture for the goal, shown as a circle instead of the emoji. */
+  image_path: string | null;
+  image_url: string | null;
 }
 
 export interface GoalInput {
@@ -188,6 +197,8 @@ export function strokePath(points: string): string {
 
 export const WORLD_ZOOM_MIN = 0.25;
 export const WORLD_ZOOM_MAX = 2.5;
+/** How far in the World opens. */
+export const WORLD_ZOOM_DEFAULT = 0.77;
 
 export interface WorldView {
   zoom: number;
@@ -205,7 +216,7 @@ export function zoomAround(view: WorldView, px: number, py: number, zoom: number
 /** The World is laid out at this width before anything is dragged. */
 export const WORLD_WIDTH = 1600;
 /** Room above each circle for its name (and a project's timeline). */
-export const CLUSTER_LABEL = 40;
+export const CLUSTER_LABEL = 48;
 
 export interface Spot {
   key: string;
@@ -244,4 +255,57 @@ export function placeClusters(
     rowHeight = Math.max(rowHeight, item.size);
   }
   return out;
+}
+
+/** One tap moves to the next ring; after the last one the ring comes off. */
+export function nextRing(ring: number): number {
+  const r = Number.isFinite(ring) ? Math.round(ring) : 0;
+  return r < 0 || r >= WORLD_RINGS - 1 ? 0 : r + 1;
+}
+
+/** What the owner chose for the whole app. */
+export interface Settings {
+  /** Their name for the people outside every group. */
+  orbit_name: string;
+  orbit_ring: number;
+  /** Sticky notes in the order they were arranged: group ids, and ORBIT_KEY for the orbit. */
+  note_order: string[];
+}
+
+export const ORBIT_KEY = "orbit";
+export const DEFAULT_SETTINGS: Settings = { orbit_name: ORBIT_NAME, orbit_ring: 0, note_order: [] };
+
+/** Notes in their arranged order; ones that were never arranged follow in the order given. */
+export function orderNotes(keys: readonly string[], saved: readonly string[]): string[] {
+  const present = new Set(keys);
+  const first = saved.filter((k, i) => present.has(k) && saved.indexOf(k) === i);
+  return [...first, ...keys.filter((k) => !first.includes(k))];
+}
+
+/** The dragged note takes the place of the note it was dropped on. */
+export function moveNote(keys: readonly string[], dragged: string, target: string): string[] {
+  const to = keys.indexOf(target);
+  if (dragged === target || to === -1 || !keys.includes(dragged)) return [...keys];
+  const rest = keys.filter((k) => k !== dragged);
+  rest.splice(to, 0, dragged);
+  return rest;
+}
+
+/** Quick typing in a month picker: "dec" keeps every December, "dec 27" only '27 December. */
+export function monthMatches(month: string, query: string): boolean {
+  const label = `${formatMonth(month)} ${month.slice(0, 4)}`.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .map((t) => t.replace(/^'/, ""))
+    .every((t) => label.includes(t));
+}
+
+/** Someone picked as if at random, who stays the same for the whole of `day` ("YYYY-MM-DD"). */
+export function personOfDay<T extends { id: string }>(people: readonly T[], day: string): T | null {
+  if (people.length === 0) return null;
+  let h = 2166136261;
+  for (let i = 0; i < day.length; i++) h = Math.imul(h ^ day.charCodeAt(i), 16777619);
+  const sorted = [...people].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return sorted[(h >>> 0) % sorted.length] ?? null;
 }

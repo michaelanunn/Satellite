@@ -94,7 +94,9 @@ export type Database = {
           end_month: string | null
           icon: string
           id: string
+          image_path: string | null
           notes: string
+          ring: number
           start_month: string | null
           title: string
           user_id: string
@@ -105,7 +107,9 @@ export type Database = {
           end_month?: string | null
           icon?: string
           id?: string
+          image_path?: string | null
           notes?: string
+          ring?: number
           start_month?: string | null
           title: string
           user_id?: string
@@ -115,7 +119,9 @@ export type Database = {
           end_month?: string | null
           icon?: string
           id?: string
+          image_path?: string | null
           notes?: string
+          ring?: number
           start_month?: string | null
           title?: string
           user_id?: string
@@ -128,6 +134,7 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          ring: number
           user_id: string
         }
         ComputedFields: never
@@ -136,6 +143,7 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
+          ring?: number
           user_id?: string
         }
         Update: {
@@ -143,6 +151,7 @@ export type Database = {
           created_at?: string
           id?: string
           name?: string
+          ring?: number
           user_id?: string
         }
         Relationships: []
@@ -211,6 +220,7 @@ export type Database = {
           name: string
           notes: string
           rehire_count: number
+          ring: number
           size: number
           status: string
           tags: string[]
@@ -230,6 +240,7 @@ export type Database = {
           name: string
           notes?: string
           rehire_count?: number
+          ring?: number
           size?: number
           status?: string
           tags?: string[]
@@ -248,6 +259,7 @@ export type Database = {
           name?: string
           notes?: string
           rehire_count?: number
+          ring?: number
           size?: number
           status?: string
           tags?: string[]
@@ -325,6 +337,31 @@ export type Database = {
           points?: string
           user_id?: string
           width?: number
+        }
+        Relationships: []
+      }
+      user_settings: {
+        Row: {
+          note_order: string[]
+          orbit_name: string
+          orbit_ring: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          note_order?: string[]
+          orbit_name?: string
+          orbit_ring?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          note_order?: string[]
+          orbit_name?: string
+          orbit_ring?: number
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }

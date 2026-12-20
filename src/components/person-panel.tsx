@@ -39,7 +39,12 @@ export function PersonPanelProvider({ children }: { children: ReactNode }) {
   return (
     <OpenPersonContext.Provider value={setId}>
       {children}
-      <SidePage open={id !== null} onClose={() => setId(null)}>
+      {/* In the World a click anywhere else puts the page away; elsewhere it stays for the next name. */}
+      <SidePage
+        open={id !== null}
+        onClose={() => setId(null)}
+        closeOnOutside={pathname === "/world"}
+      >
         {id && <PanelBody key={id} id={id} />}
       </SidePage>
     </OpenPersonContext.Provider>

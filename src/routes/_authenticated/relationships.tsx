@@ -1,13 +1,11 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { useEffect, useState, type DragEvent, type FormEvent } from "react";
-import { Palette, X } from "lucide-react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { GripVertical, Palette, X } from "lucide-react";
 import { toast } from "sonner";
 import { emptyPerson } from "@/components/person-fields";
 import { PersonName, useOpenPerson } from "@/components/person-panel";
 import { RouteError, RouteNotFound } from "@/components/route-states";
-import { TransferLinks } from "@/components/transfer-links";
-import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -18,16 +16,27 @@ import {
   setPersonGroup,
 } from "@/lib/api/groups";
 import { createPerson, deletePerson } from "@/lib/api/people";
+import { saveSettings } from "@/lib/api/settings";
 import { ATTENTION_STATUSES, type Person } from "@/lib/core/types";
-import { GROUP_COLORS, ORBIT_NAME, type Group } from "@/lib/core/world";
-import { NOTE_BG, pick } from "@/lib/group-colors";
-import { allPeopleQuery, groupsQuery } from "@/lib/queries";
+import {
+  DEFAULT_SETTINGS,
+  GROUP_COLOR_ROW,
+  ORBIT_KEY,
+  moveNote,
+  orderNotes,
+  type Group,
+  type Settings,
+} from "@/lib/core/world";
+import { NOTE_BG, noteInk, pick } from "@/lib/group-colors";
+import { allPeopleQuery, groupsQuery, settingsQuery } from "@/lib/queries";
 import { useRedact } from "@/hooks/use-redact";
 import { cn } from "@/lib/utils";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** What a dragged name carries, so nothing else dropped on a note is mistaken for a person. */
 const DRAG_TYPE = "application/x-satellite-person";
+/** What a dragged sticky note carries. */
+const NOTE_DRAG_TYPE = "application/x-satellite-note";
 
 export const Route = createFileRoute("/_authenticated/relationships")({
   validateSearch: (s: Record<string, unknown>): { q?: string; person?: string } => {
@@ -52,20 +61,17 @@ export const Route = createFileRoute("/_authenticated/relationships")({
     Promise.all([
       context.queryClient.ensureQueryData(allPeopleQuery()),
       context.queryClient.ensureQueryData(groupsQuery()),
+      context.queryClient.ensureQueryData(settingsQuery()),
     ]),
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
   component: RelationshipsPage,
 });
 
-const SUB_LINKS = [
-  { to: "/queue", label: "Queue" },
-  { to: "/audit", label: "Audit" },
-] as const;
-
 function RelationshipsPage() {
   const { data: people } = useSuspenseQuery(allPeopleQuery());
   const { data: groups } = useSuspenseQuery(groupsQuery());
+  const { data: settings } = useSuspenseQuery(settingsQuery());
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
@@ -93,7 +99,7 @@ function RelationshipsPage() {
   const onError = (e: unknown) => toast.error(e instanceof Error ? e.message : "That didn't save");
 
   const addGroup = useMutation({
-    mutationFn: (name: string) => createGroup(supabase, name, groups.length % GROUP_COLORS),
+    mutationFn: (name: string) => createGroup(supabase, name, groups.length % GROUP_COLOR_ROW),
     onSuccess: async () => {
       setNewGroup("");
       await refresh();
@@ -114,6 +120,19 @@ function RelationshipsPage() {
     },
     onSettled: refresh,
     onError,
+  });
+  const saveSetting = useMutation({
+    mutationFn: (patch: Partial<Settings>) => saveSettings(supabase, patch),
+    onMutate: (patch) => {
+      queryClient.setQueryData(settingsQuery().queryKey, (old) => ({
+        ...(old ?? DEFAULT_SETTINGS),
+        ...patch,
+      }));
+    },
+    onError: (e) => {
+      onError(e);
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+    },
   });
   const removeGroup = useMutation({
     mutationFn: (id: string) => deleteGroup(supabase, id),
@@ -179,6 +198,17 @@ function RelationshipsPage() {
     if (person && homeOf(person) !== groupId) move.mutate({ personId, groupId });
   };
 
+  // The orbit note is there only while someone is outside every group.
+  const hasOrbit = people.some((p) => homeOf(p) === null);
+  const noteKeys = orderNotes(
+    [...groups.map((g) => g.id), ...(hasOrbit ? [ORBIT_KEY] : [])],
+    settings.note_order,
+  );
+  const reorder = (target: string) => (dragged: string) => {
+    const next = moveNote(noteKeys, dragged, target);
+    if (next.join() !== noteKeys.join()) saveSetting.mutate({ note_order: next });
+  };
+
   const onNewGroup = (e: FormEvent) => {
     e.preventDefault();
     if (newGroup.trim() && !addGroup.isPending) addGroup.mutate(newGroup);
@@ -194,13 +224,16 @@ function RelationshipsPage() {
       />
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="font-display text-xl tracking-tight">Relationships</h1>
-        <span className="font-mono text-muted-foreground">
-          {people.length} {people.length === 1 ? "person" : "people"}
+        <span
+          className="font-mono text-muted-foreground"
+          aria-label={`${people.length} ${people.length === 1 ? "person" : "people"}`}
+        >
+          {people.length}
         </span>
         <input
           type="search"
-          aria-label="Filter names"
-          placeholder="Filter names"
+          aria-label="Search"
+          placeholder="Search"
           value={redact.on ? "" : (search.q ?? "")}
           disabled={redact.on}
           onChange={(e) =>
@@ -212,48 +245,48 @@ function RelationshipsPage() {
           }
           className="h-7 w-40 rounded-sm border border-input bg-card px-2 outline-hidden placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
-        <nav aria-label="More" className="flex flex-wrap items-center gap-3">
-          {SUB_LINKS.map((l) => (
-            <Link
-              key={l.to}
-              to={l.to}
-              className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-            >
-              {l.label}
-            </Link>
-          ))}
-          <TransferLinks />
-          <Button asChild size="sm" className="h-7 px-2.5 text-xs">
-            <Link to="/debrief">Debrief</Link>
-          </Button>
-        </nav>
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-start gap-4">
-        {groups.map((g, i) => (
-          <Note
-            key={g.id}
-            group={g}
-            tilt={i % 2 === 0 ? "-rotate-[0.6deg]" : "rotate-[0.5deg]"}
-            people={inGroup(g.id)}
-            busy={addName.isPending}
-            onRename={(name) => rename.mutate({ id: g.id, name })}
-            onColor={(color) => recolor.mutate({ id: g.id, color })}
-            onDelete={() => removeGroup.mutate(g.id)}
-            onAdd={(name) => addName.mutate({ name, groupId: g.id })}
-            onRemove={(p) => move.mutate({ personId: p.id, groupId: null })}
-            onDropPerson={dropOn(g.id)}
-          />
-        ))}
-        <Note
-          group={null}
-          tilt=""
-          people={loose}
-          busy={addName.isPending}
-          onAdd={(name) => addName.mutate({ name, groupId: null })}
-          onRemove={(p) => removePerson.mutate(p)}
-          onDropPerson={dropOn(null)}
-        />
+        {noteKeys.map((key, i) => {
+          const g = groups.find((x) => x.id === key);
+          const tilt = i % 2 === 0 ? "-rotate-[0.6deg]" : "rotate-[0.5deg]";
+          return g ? (
+            <Note
+              key={key}
+              noteKey={key}
+              title={g.name}
+              orbitName={settings.orbit_name}
+              group={g}
+              tilt={tilt}
+              people={inGroup(g.id)}
+              busy={addName.isPending}
+              onRename={(name) => rename.mutate({ id: g.id, name })}
+              onColor={(color) => recolor.mutate({ id: g.id, color })}
+              onDelete={() => removeGroup.mutate(g.id)}
+              onAdd={(name) => addName.mutate({ name, groupId: g.id })}
+              onRemove={(p) => move.mutate({ personId: p.id, groupId: null })}
+              onDropPerson={dropOn(g.id)}
+              onDropNote={reorder(key)}
+            />
+          ) : (
+            <Note
+              key={key}
+              noteKey={key}
+              title={settings.orbit_name}
+              orbitName={settings.orbit_name}
+              group={null}
+              tilt={tilt}
+              people={loose}
+              busy={addName.isPending}
+              onRename={(name) => saveSetting.mutate({ orbit_name: name })}
+              onAdd={(name) => addName.mutate({ name, groupId: null })}
+              onRemove={(p) => removePerson.mutate(p)}
+              onDropPerson={dropOn(null)}
+              onDropNote={reorder(key)}
+            />
+          );
+        })}
         <form onSubmit={onNewGroup} className="rounded-sm border border-dashed border-input p-2.5">
           <label
             htmlFor="new-group"
@@ -266,7 +299,6 @@ function RelationshipsPage() {
             value={newGroup}
             maxLength={80}
             onChange={(e) => setNewGroup(e.target.value)}
-            placeholder="e.g. Exes — press Enter"
             className="mt-1.5 w-full border-0 border-b border-border bg-transparent pb-0.5 text-sm outline-hidden placeholder:text-muted-foreground/70 focus-visible:border-ring"
           />
         </form>
@@ -276,6 +308,11 @@ function RelationshipsPage() {
 }
 
 interface NoteProps {
+  /** A group's id, or ORBIT_KEY for the people outside every group. */
+  noteKey: string;
+  title: string;
+  /** Where the x next to a name in a group sends that person. */
+  orbitName: string;
   group: Group | null;
   tilt: string;
   people: Person[];
@@ -287,9 +324,14 @@ interface NoteProps {
   /** The x next to a name: out of the group, or out of Satellite for the orbit note. */
   onRemove: (person: Person) => void;
   onDropPerson: (personId: string) => void;
+  /** Another note was dropped on this one, to take its place. */
+  onDropNote: (noteKey: string) => void;
 }
 
 function Note({
+  noteKey,
+  title,
+  orbitName,
   group,
   tilt,
   people,
@@ -300,11 +342,12 @@ function Note({
   onDelete,
   onRemove,
   onDropPerson,
+  onDropNote,
 }: NoteProps) {
   const redact = useRedact();
   const [name, setName] = useState("");
   const [over, setOver] = useState(false);
-  const title = group ? group.name : ORBIT_NAME;
+  const note = useRef<HTMLElement>(null);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -312,10 +355,12 @@ function Note({
     onAdd(name.trim());
     setName("");
   };
-  const carriesPerson = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE);
+  const carriesPerson = (e: DragEvent) =>
+    e.dataTransfer.types.includes(DRAG_TYPE) || e.dataTransfer.types.includes(NOTE_DRAG_TYPE);
 
   return (
     <section
+      ref={note}
       aria-label={title}
       onDragOver={(e) => {
         if (!carriesPerson(e)) return;
@@ -329,28 +374,45 @@ function Note({
       onDrop={(e) => {
         setOver(false);
         const id = e.dataTransfer.getData(DRAG_TYPE);
-        if (!id) return;
+        const other = e.dataTransfer.getData(NOTE_DRAG_TYPE);
+        if (!id && !other) return;
         e.preventDefault();
-        onDropPerson(id);
+        if (id) onDropPerson(id);
+        else onDropNote(other);
       }}
       className={cn(
         "sticky-note p-2.5",
         group ? pick(NOTE_BG, group.color, "bg-secondary") : "bg-secondary",
+        noteInk(group?.color),
         tilt,
         over && "ring-2 ring-ring",
       )}
     >
       <div className="flex items-center gap-1">
-        {group && onRename ? (
+        <span
+          role="img"
+          draggable
+          aria-label={`Drag ${title} to another place`}
+          title="Drag to rearrange"
+          onDragStart={(e) => {
+            e.dataTransfer.setData(NOTE_DRAG_TYPE, noteKey);
+            e.dataTransfer.effectAllowed = "move";
+            if (note.current) e.dataTransfer.setDragImage(note.current, 12, 12);
+          }}
+          className="-ml-1 cursor-grab rounded-sm text-foreground/40 hover:text-foreground active:cursor-grabbing"
+        >
+          <GripVertical className="size-3.5" />
+        </span>
+        {onRename ? (
           <input
-            key={group.name}
+            key={title}
             aria-label="Group name"
-            defaultValue={group.name}
+            defaultValue={title}
             maxLength={80}
             onBlur={(e) => {
               const next = e.target.value.trim();
-              if (next && next !== group.name) onRename(next);
-              else e.target.value = group.name;
+              if (next && next !== title) onRename(next);
+              else e.target.value = title;
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
@@ -374,7 +436,7 @@ function Note({
               </button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-auto p-2">
-              <div role="radiogroup" aria-label="Note colour" className="flex gap-1.5">
+              <div role="radiogroup" aria-label="Note colour" className="grid grid-cols-6 gap-1.5">
                 {NOTE_BG.map((bg, i) => (
                   <button
                     key={bg}
@@ -432,7 +494,7 @@ function Note({
                   ? `Remove ${redact.name(p.id, p.name)} from ${title}`
                   : `Remove ${redact.name(p.id, p.name)} for good`
               }
-              title={group ? `Back to ${ORBIT_NAME}` : "Remove this person"}
+              title={group ? `Back to ${orbitName}` : "Remove this person"}
               onClick={() => onRemove(p)}
               className="rounded-sm p-0.5 text-foreground/40 hover:bg-background/30 hover:text-foreground"
             >

@@ -77,6 +77,8 @@ export interface Person {
   group_id: string | null;
   /** Blob size on the World page, 1-10. */
   size: number;
+  /** Decorative ring on the World page, 0 for none. */
+  ring: number;
   /** Free-form notes on the person's page. */
   notes: string;
   last_interaction_on: string | null;

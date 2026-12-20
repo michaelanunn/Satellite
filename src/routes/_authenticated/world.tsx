@@ -9,28 +9,32 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Maximize, Minus, Paintbrush, Plus, Undo2 } from "lucide-react";
+import { Maximize, Minus, Paintbrush, Plus, Sparkles, Undo2 } from "lucide-react";
 import { toast } from "sonner";
+import { GoalIcon } from "@/components/goal-icon";
 import { useOpenPerson } from "@/components/person-panel";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { addGoalPerson, removeGoalPerson } from "@/lib/api/goals";
-import { setPersonGroup, setPersonSize } from "@/lib/api/groups";
+import { addGoalPerson, removeGoalPerson, setGoalImage, setGoalRing } from "@/lib/api/goals";
+import { setGroupRing, setPersonGroup, setPersonRing, setPersonSize } from "@/lib/api/groups";
+import { saveSettings } from "@/lib/api/settings";
 import { setSpot } from "@/lib/api/spots";
 import { addStroke, clearTerrain, removeStroke } from "@/lib/api/terrain";
 import type { Person } from "@/lib/core/types";
 import {
   CLUSTER_LABEL,
-  ORBIT_NAME,
+  DEFAULT_SETTINGS,
   TERRAIN_WIDTHS,
   WORLD_WIDTH,
+  WORLD_ZOOM_DEFAULT,
   WORLD_ZOOM_MIN,
   blobDiameter,
   clusterLayout,
   encodeStroke,
   formatGoalSpan,
   nextBlobSize,
+  nextRing,
   peopleOnProjects,
   placeClusters,
   strokePath,
@@ -38,12 +42,21 @@ import {
   type Point,
   type WorldView,
 } from "@/lib/core/world";
-import { BLOB_BG, NOTE_BG_SOFT, TERRAIN_BG, TERRAIN_STROKE, pick } from "@/lib/group-colors";
+import {
+  BLOB_BG,
+  NOTE_BG_SOFT,
+  TERRAIN_BG,
+  TERRAIN_STROKE,
+  WORLD_RING,
+  pick,
+} from "@/lib/group-colors";
+import { squareImage } from "@/lib/image";
 import {
   allPeopleQuery,
   connectionsQuery,
   goalsQuery,
   groupsQuery,
+  settingsQuery,
   spotsQuery,
   terrainQuery,
 } from "@/lib/queries";
@@ -75,6 +88,7 @@ export const Route = createFileRoute("/_authenticated/world")({
       context.queryClient.ensureQueryData(goalsQuery()),
       context.queryClient.ensureQueryData(terrainQuery()),
       context.queryClient.ensureQueryData(spotsQuery()),
+      context.queryClient.ensureQueryData(settingsQuery()),
     ]),
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
@@ -100,7 +114,8 @@ interface PendingStroke extends Brush {
 }
 
 const NEUTRAL_BLOB = "bg-muted-foreground";
-const WHEEL_INTENSITY = 0.004;
+/** How strongly a pinch (or Ctrl + scroll) zooms. */
+const PINCH_INTENSITY = 0.012;
 const ZOOM_STEP = 1.6;
 const DEFAULT_BRUSH: Brush = { color: 0, width: TERRAIN_WIDTHS[1] };
 
@@ -111,6 +126,7 @@ function WorldPage() {
   const { data: goals } = useSuspenseQuery(goalsQuery());
   const { data: terrain } = useSuspenseQuery(terrainQuery());
   const { data: spots } = useSuspenseQuery(spotsQuery());
+  const { data: settings } = useSuspenseQuery(settingsQuery());
   const queryClient = useQueryClient();
   const redact = useRedact();
   const openPerson = useOpenPerson();
@@ -143,6 +159,66 @@ function WorldPage() {
     const size = nextBlobSize(current.size);
     queryClient.setQueryData(key, (old) => old?.map((x) => (x.id === p.id ? { ...x, size } : x)));
     grow.mutate({ id: p.id, size });
+  };
+
+  // --- Decorative rings: in ring mode a tap on a circle or a person moves to the next ring ---
+  const [decorating, setDecorating] = useState(false);
+  const saveRing = useMutation({
+    scope: { id: "ring" },
+    mutationFn: (v: { kind: string; id: string; ring: number }) =>
+      v.kind === "person"
+        ? setPersonRing(supabase, v.id, v.ring)
+        : v.kind === "goal"
+          ? setGoalRing(supabase, v.id, v.ring)
+          : v.id
+            ? setGroupRing(supabase, v.id, v.ring)
+            : saveSettings(supabase, { orbit_ring: v.ring }),
+    onError: (e) => {
+      onError(e);
+      void queryClient.invalidateQueries();
+    },
+  });
+  /** `key` is "person:<id>", "goal:<id>", "group:<id>", or "group:" for the orbit. */
+  const cycleRing = (key: string) => {
+    const at = key.indexOf(":");
+    const kind = key.slice(0, at);
+    const id = key.slice(at + 1);
+    let ring = 0;
+    if (kind === "person") {
+      const k = allPeopleQuery().queryKey;
+      ring = nextRing(queryClient.getQueryData(k)?.find((p) => p.id === id)?.ring ?? 0);
+      queryClient.setQueryData(k, (old) => old?.map((p) => (p.id === id ? { ...p, ring } : p)));
+    } else if (kind === "goal") {
+      const k = goalsQuery().queryKey;
+      ring = nextRing(queryClient.getQueryData(k)?.find((g) => g.id === id)?.ring ?? 0);
+      queryClient.setQueryData(k, (old) => old?.map((g) => (g.id === id ? { ...g, ring } : g)));
+    } else if (id) {
+      const k = groupsQuery().queryKey;
+      ring = nextRing(queryClient.getQueryData(k)?.find((g) => g.id === id)?.ring ?? 0);
+      queryClient.setQueryData(k, (old) => old?.map((g) => (g.id === id ? { ...g, ring } : g)));
+    } else {
+      const k = settingsQuery().queryKey;
+      ring = nextRing(queryClient.getQueryData(k)?.orbit_ring ?? 0);
+      queryClient.setQueryData(k, (old) => ({ ...(old ?? DEFAULT_SETTINGS), orbit_ring: ring }));
+    }
+    saveRing.mutate({ kind, id, ring });
+  };
+
+  // --- A project's own picture, chosen by holding its emoji ---------------------------------
+  const pictureInput = useRef<HTMLInputElement>(null);
+  const pictureFor = useRef<string | null>(null);
+  const picture = useMutation({
+    mutationFn: async (v: { goalId: string; file: File }) =>
+      setGoalImage(supabase, v.goalId, await squareImage(v.file)),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["goals"] });
+      toast.success("Picture added");
+    },
+    onError,
+  });
+  const askPicture = (goalId: string) => {
+    pictureFor.current = goalId;
+    pictureInput.current?.click();
   };
 
   // Dropping a blob on a project puts that person on it; dragging them out takes them off.
@@ -227,6 +303,9 @@ function WorldPage() {
       key: `goal:${g.id}`,
       label: g.title,
       icon: g.icon,
+      imageUrl: g.image_url,
+      goalId: g.id,
+      ring: g.ring,
       span: formatGoalSpan(g.start_month, g.end_month),
       tone: "border border-dashed border-input bg-background/40",
       members: g.person_ids.flatMap((id) => {
@@ -238,18 +317,29 @@ function WorldPage() {
       key: `group:${g.id}`,
       label: g.name,
       icon: undefined,
+      imageUrl: null,
+      goalId: undefined,
+      ring: g.ring,
       span: "",
       tone: pick(NOTE_BG_SOFT, g.color, "bg-secondary/60"),
       members: people.filter((p) => p.group_id === g.id && !onProject.has(p.id)),
     })),
-    {
-      key: "group:",
-      label: ORBIT_NAME,
-      icon: undefined,
-      span: "",
-      tone: "bg-secondary/60",
-      members: loose,
-    },
+    // The orbit is there only while someone is outside every group and project.
+    ...(loose.length > 0
+      ? [
+          {
+            key: "group:",
+            label: settings.orbit_name,
+            icon: undefined,
+            imageUrl: null,
+            goalId: undefined,
+            ring: settings.orbit_ring,
+            span: "",
+            tone: "bg-secondary/60",
+            members: loose,
+          },
+        ]
+      : []),
   ].map((c) => ({ ...c, size: clusterLayout(c.members.length, Boolean(c.icon)).size }));
   const placed = placeClusters(
     clusters,
@@ -312,27 +402,72 @@ function WorldPage() {
       y: top + (el.clientHeight - top - (b.minY + b.maxY) * zoom) / 2,
     });
   }, []);
-  useLayoutEffect(fit, [fit, empty]);
+  // The World opens at its usual zoom, centred when it fits and from its top-left when not.
+  const home = useCallback(() => {
+    const el = viewportRef.current;
+    const b = bounds.current;
+    if (!el || !b) return;
+    const zoom = WORLD_ZOOM_DEFAULT;
+    const top = 56;
+    const fitsWide = (b.maxX - b.minX) * zoom <= el.clientWidth - 48;
+    const fitsTall = (b.maxY - b.minY) * zoom <= el.clientHeight - top - 24;
+    setView({
+      zoom,
+      x: fitsWide ? (el.clientWidth - (b.minX + b.maxX) * zoom) / 2 : 24 - b.minX * zoom,
+      y: fitsTall
+        ? top + (el.clientHeight - top - (b.minY + b.maxY) * zoom) / 2
+        : top + 12 - b.minY * zoom,
+    });
+  }, []);
+  useLayoutEffect(home, [home, empty]);
 
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
     // Native listener: React's wheel handler is passive and could not stop the page scrolling.
+    // Two fingers on a trackpad (or the wheel) move the World; a pinch, or Ctrl + scroll, zooms.
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+      if (!e.ctrlKey && !e.metaKey) {
+        setView((v) => ({ ...v, x: v.x - e.deltaX * unit, y: v.y - e.deltaY * unit }));
+        return;
+      }
+      const dy = Math.max(-40, Math.min(40, e.deltaY * unit));
       const rect = el.getBoundingClientRect();
       setView((v) =>
         zoomAround(
           v,
           e.clientX - rect.left,
           e.clientY - rect.top,
-          v.zoom * Math.exp(-dy * WHEEL_INTENSITY),
+          v.zoom * Math.exp(-dy * PINCH_INTENSITY),
         ),
       );
     };
+    // Safari reports a trackpad pinch as its own gesture events rather than as a wheel.
+    let pinchFrom = 1;
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      pinchFrom = viewRef.current.zoom;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      if (!g.scale) return;
+      const scale = g.scale;
+      const rect = el.getBoundingClientRect();
+      const px = g.clientX === undefined ? rect.width / 2 : g.clientX - rect.left;
+      const py = g.clientY === undefined ? rect.height / 2 : g.clientY - rect.top;
+      setView((v) => zoomAround(v, px, py, pinchFrom * scale));
+    };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    el.addEventListener("gesturestart", onGestureStart);
+    el.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", onGestureStart);
+      el.removeEventListener("gesturechange", onGestureChange);
+    };
   }, [empty]);
 
   const zoomBy = (factor: number) => {
@@ -381,13 +516,23 @@ function WorldPage() {
   };
   const undoRef = useRef(undoLast);
   undoRef.current = undoLast;
-  // Ctrl+Z (Cmd+Z on a Mac) takes back the last brush stroke, unless a text field has the keys.
+  const toolOn = useRef(false);
+  toolOn.current = brush !== null || decorating;
+  // Ctrl+Z (Cmd+Z on a Mac) takes back the last brush stroke and Enter finishes painting or
+  // ring mode, unless a text field has the keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "z" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey)
-        return;
       const el = e.target instanceof HTMLElement ? e.target : null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (e.key === "Enter" && toolOn.current && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setBrush(null);
+        setDecorating(false);
+        setConfirmClear(false);
+        return;
+      }
+      if (e.key.toLowerCase() !== "z" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey)
+        return;
       e.preventDefault();
       undoRef.current();
     };
@@ -516,7 +661,7 @@ function WorldPage() {
   const blobProps = {
     blobColor,
     getZoom: () => viewRef.current.zoom,
-    onTap: tap,
+    onTap: decorating ? (p: Person) => cycleRing(`person:${p.id}`) : tap,
     onHold: (p: Person) => openPerson(p.id),
     onDragOver: dragOver,
     onDrop: drop,
@@ -578,12 +723,33 @@ function WorldPage() {
           aria-pressed={brush !== null}
           onClick={() => {
             setBrush((b) => (b ? null : DEFAULT_BRUSH));
+            setDecorating(false);
             setConfirmClear(false);
           }}
         >
           <Paintbrush />
           {brush ? "Done painting" : "Paint terrain"}
         </Button>
+        <Button
+          variant={decorating ? "default" : "outline"}
+          size="sm"
+          className="h-8"
+          aria-pressed={decorating}
+          title="Tap a circle or a person to change its ring"
+          onClick={() => {
+            setDecorating((d) => !d);
+            setBrush(null);
+            setConfirmClear(false);
+          }}
+        >
+          <Sparkles />
+          {decorating ? "Done with rings" : "Rings"}
+        </Button>
+        {decorating && (
+          <span className="px-1 text-xs text-muted-foreground">
+            Tap a circle or a person to change its ring
+          </span>
+        )}
         {brush && (
           <>
             <div className="flex items-center gap-1" role="radiogroup" aria-label="Colour">
@@ -648,6 +814,20 @@ function WorldPage() {
         )}
       </div>
 
+      <input
+        ref={pictureInput}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        tabIndex={-1}
+        aria-label="Picture for a project"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          const goalId = pictureFor.current;
+          e.target.value = "";
+          if (file && goalId) picture.mutate({ goalId, file });
+        }}
+      />
       <div
         ref={viewportRef}
         data-testid="world-viewport"
@@ -733,6 +913,10 @@ function WorldPage() {
                   label={c.label}
                   span={c.span}
                   {...(c.icon ? { icon: c.icon } : {})}
+                  imageUrl={c.imageUrl}
+                  ring={c.ring}
+                  {...(decorating ? { onRing: () => cycleRing(c.key) } : {})}
+                  {...(c.goalId ? { onPicture: () => askPicture(c.goalId) } : {})}
                   tone={c.tone}
                   people={c.members}
                   x={at.x}
@@ -767,6 +951,14 @@ interface ClusterProps extends BlobHandlers {
   /** A project's timeline, shown above its name. */
   span: string;
   icon?: string;
+  /** A project's own picture, shown in place of its emoji. */
+  imageUrl: string | null;
+  /** The decorative ring the circle wears; 0 for none. */
+  ring: number;
+  /** Set while rings are being changed: a tap on the circle moves to the next ring. */
+  onRing?: () => void;
+  /** Projects only: holding the emoji asks for a picture to use instead. */
+  onPicture?: () => void;
   tone: string;
   people: Person[];
   /** Top-left of the circle's box, in world units. */
@@ -782,6 +974,10 @@ function Cluster({
   label,
   span,
   icon,
+  imageUrl,
+  ring,
+  onRing,
+  onPicture,
   tone,
   people,
   x,
@@ -795,6 +991,15 @@ function Cluster({
   const box = useRef<HTMLElement>(null);
   const start = useRef<Point | null>(null);
   const moved = useRef(false);
+  /** When the press began on the project's emoji, and at what time. */
+  const iconDown = useRef<number | null>(null);
+  const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [armed, setArmed] = useState(false);
+  const disarm = () => {
+    if (armTimer.current) clearTimeout(armTimer.current);
+    armTimer.current = null;
+    setArmed(false);
+  };
   const settle = () => {
     const el = box.current;
     if (!el) return;
@@ -817,6 +1022,12 @@ function Cluster({
         e.currentTarget.setPointerCapture(e.pointerId);
         start.current = { x: e.clientX, y: e.clientY };
         moved.current = false;
+        const onIcon =
+          onPicture && e.target instanceof Element && e.target.closest("[data-goal-icon]");
+        iconDown.current = onIcon ? performance.now() : null;
+        disarm();
+        // Shows that the hold has been long enough; letting go then asks for the picture.
+        if (onIcon) armTimer.current = setTimeout(() => setArmed(true), HOLD_MS);
       }}
       onPointerMove={(e) => {
         const from = start.current;
@@ -825,6 +1036,7 @@ function Cluster({
         const dy = e.clientY - from.y;
         if (!moved.current && Math.hypot(dx, dy) < DRAG_START_PX) return;
         moved.current = true;
+        disarm();
         const zoom = handlers.getZoom();
         e.currentTarget.style.transform = `translate(${dx / zoom}px, ${dy / zoom}px)`;
         e.currentTarget.style.zIndex = "10";
@@ -832,7 +1044,16 @@ function Cluster({
       onPointerUp={(e) => {
         const from = start.current;
         start.current = null;
-        if (!from || !moved.current) return;
+        const heldSince = iconDown.current;
+        iconDown.current = null;
+        disarm();
+        if (!from) return;
+        if (!moved.current) {
+          // Opened while the finger lifts, so the browser accepts it as the user's own action.
+          if (heldSince !== null && performance.now() - heldSince >= HOLD_MS) onPicture?.();
+          else onRing?.();
+          return;
+        }
         const zoom = handlers.getZoom();
         const nx = Math.round(x + (e.clientX - from.x) / zoom);
         const ny = Math.round(y + (e.clientY - from.y) / zoom);
@@ -841,6 +1062,8 @@ function Cluster({
       }}
       onPointerCancel={() => {
         start.current = null;
+        iconDown.current = null;
+        disarm();
         settle();
       }}
     >
@@ -849,11 +1072,11 @@ function Cluster({
         style={{ height: CLUSTER_LABEL }}
       >
         {span && (
-          <p className="max-w-full truncate font-mono text-[10px] leading-4 whitespace-nowrap text-muted-foreground">
+          <p className="max-w-full truncate font-mono text-xs leading-4 whitespace-nowrap text-muted-foreground">
             {span}
           </p>
         )}
-        <h2 className="max-w-full truncate font-mono text-[11px] leading-4 uppercase tracking-wide whitespace-nowrap text-muted-foreground">
+        <h2 className="max-w-full truncate font-mono text-[13px] leading-5 uppercase tracking-wide whitespace-nowrap text-muted-foreground">
           {label}
         </h2>
       </div>
@@ -865,13 +1088,30 @@ function Cluster({
             active && "ring-2 ring-ring",
           )}
         />
-        {icon && (
-          <span
+        {ring > 0 && (
+          <div
             aria-hidden="true"
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-4xl leading-none"
+            data-ring={ring}
+            className={cn("pointer-events-none absolute rounded-full", WORLD_RING[ring])}
+            style={{ inset: -7 }}
+          />
+        )}
+        {icon && (
+          <div
+            data-goal-icon=""
+            title={onPicture ? "Hold to use your own picture" : undefined}
+            onContextMenu={(e) => {
+              if (!onPicture) return;
+              e.preventDefault();
+              onPicture();
+            }}
+            className={cn(
+              "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-shadow",
+              armed && "ring-2 ring-ring ring-offset-2 ring-offset-background",
+            )}
           >
-            {icon}
-          </span>
+            <GoalIcon icon={icon} imageUrl={imageUrl} className="size-14 text-4xl" />
+          </div>
         )}
         {people.map((p, i) => {
           const at = points[i];
@@ -1046,10 +1286,21 @@ function Blob({
             color,
           )}
         />
+        {person.ring > 0 && (
+          <span
+            aria-hidden="true"
+            data-ring={person.ring}
+            style={{ width: d + 10, height: d + 10 }}
+            className={cn(
+              "pointer-events-none absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 rounded-full",
+              WORLD_RING[person.ring],
+            )}
+          />
+        )}
         <span
           aria-hidden="true"
-          style={{ top: d / 2 + 1 }}
-          className="pointer-events-none absolute left-0 max-w-20 -translate-x-1/2 truncate text-[10px] leading-tight whitespace-nowrap text-foreground/80"
+          style={{ top: d / 2 + (person.ring > 0 ? 7 : 1) }}
+          className="pointer-events-none absolute left-0 max-w-24 -translate-x-1/2 truncate text-xs leading-tight whitespace-nowrap text-foreground/80"
         >
           {short}
         </span>

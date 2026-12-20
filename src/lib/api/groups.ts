@@ -1,10 +1,16 @@
-import { GROUP_COLORS, clampBlobSize, type Connection, type Group } from "@/lib/core/world";
+import {
+  GROUP_COLORS,
+  WORLD_RINGS,
+  clampBlobSize,
+  type Connection,
+  type Group,
+} from "@/lib/core/world";
 import { fail, type Db } from "./client";
 
 export async function listGroups(db: Db): Promise<Group[]> {
   const { data, error } = await db
     .from("groups")
-    .select("id,name,color")
+    .select("id,name,color,ring")
     .order("created_at")
     .order("id")
     .limit(500);
@@ -21,7 +27,7 @@ export async function createGroup(db: Db, name: string, color: number): Promise<
       name: clean,
       color: ((Math.round(color) % GROUP_COLORS) + GROUP_COLORS) % GROUP_COLORS,
     })
-    .select("id,name,color")
+    .select("id,name,color,ring")
     .single();
   if (error || !data) fail("Could not create the group", error);
   return data;
@@ -38,6 +44,24 @@ export async function setGroupColor(db: Db, id: string, color: number): Promise<
   const clean = ((Math.round(color) % GROUP_COLORS) + GROUP_COLORS) % GROUP_COLORS;
   const { error } = await db.from("groups").update({ color: clean }).eq("id", id);
   if (error) fail("Could not change the colour", error);
+}
+
+const cleanRing = (ring: number) => Math.max(0, Math.min(WORLD_RINGS - 1, Math.round(ring) || 0));
+
+export async function setGroupRing(db: Db, id: string, ring: number): Promise<void> {
+  const { error } = await db
+    .from("groups")
+    .update({ ring: cleanRing(ring) })
+    .eq("id", id);
+  if (error) fail("Could not change the ring", error);
+}
+
+export async function setPersonRing(db: Db, personId: string, ring: number): Promise<void> {
+  const { error } = await db
+    .from("people")
+    .update({ ring: cleanRing(ring) })
+    .eq("id", personId);
+  if (error) fail("Could not change the ring", error);
 }
 
 /** Deleting a group keeps its people; they go back to the orbit of support. */

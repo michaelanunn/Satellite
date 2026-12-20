@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/people";
 import { listGoals } from "@/lib/api/goals";
 import { listConnections, listGroups } from "@/lib/api/groups";
+import { getSettings } from "@/lib/api/settings";
 import { listSpots } from "@/lib/api/spots";
 import { listTerrain } from "@/lib/api/terrain";
 import type { Status } from "@/lib/core/types";
@@ -69,3 +70,6 @@ export const terrainQuery = () =>
 
 export const spotsQuery = () =>
   queryOptions({ queryKey: ["spots"], queryFn: () => listSpots(supabase) });
+
+export const settingsQuery = () =>
+  queryOptions({ queryKey: ["settings"], queryFn: () => getSettings(supabase) });

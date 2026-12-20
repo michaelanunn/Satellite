@@ -92,6 +92,35 @@
   --color-blob-4: var(--blob-4);
   --color-note-5: var(--note-5);
   --color-blob-5: var(--blob-5);
+  --color-note-6: var(--note-6);
+  --color-blob-6: var(--blob-6);
+  --color-note-7: var(--note-7);
+  --color-blob-7: var(--blob-7);
+  --color-note-8: var(--note-8);
+  --color-blob-8: var(--blob-8);
+  --color-note-9: var(--note-9);
+  --color-blob-9: var(--blob-9);
+  --color-note-10: var(--note-10);
+  --color-blob-10: var(--blob-10);
+  --color-note-11: var(--note-11);
+  --color-blob-11: var(--blob-11);
+  --color-note-12: var(--note-12);
+  --color-blob-12: var(--blob-12);
+  --color-note-13: var(--note-13);
+  --color-blob-13: var(--blob-13);
+  --color-note-14: var(--note-14);
+  --color-blob-14: var(--blob-14);
+  --color-note-15: var(--note-15);
+  --color-blob-15: var(--blob-15);
+  --color-note-16: var(--note-16);
+  --color-blob-16: var(--blob-16);
+  --color-note-17: var(--note-17);
+  --color-blob-17: var(--blob-17);
+  --color-ring-gold: var(--ring-gold);
+  --color-ring-rose: var(--ring-rose);
+  --color-ring-sky: var(--ring-sky);
+  --color-ring-mint: var(--ring-mint);
+  --color-ring-violet: var(--ring-violet);
   --color-terrain-0: var(--terrain-0);
   --color-terrain-1: var(--terrain-1);
   --color-terrain-2: var(--terrain-2);
@@ -148,6 +177,37 @@
   --blob-3: oklch(0.78 0.12 155);
   --blob-4: oklch(0.76 0.12 300);
   --blob-5: oklch(0.78 0.12 55);
+  /* The same six hues again: a pastel row, then a pigmented row. */
+  --note-6: oklch(0.87 0.07 95);
+  --blob-6: oklch(0.92 0.05 95);
+  --note-7: oklch(0.87 0.07 0);
+  --blob-7: oklch(0.92 0.05 0);
+  --note-8: oklch(0.87 0.07 245);
+  --blob-8: oklch(0.92 0.05 245);
+  --note-9: oklch(0.87 0.07 155);
+  --blob-9: oklch(0.92 0.05 155);
+  --note-10: oklch(0.87 0.07 300);
+  --blob-10: oklch(0.92 0.05 300);
+  --note-11: oklch(0.87 0.07 55);
+  --blob-11: oklch(0.92 0.05 55);
+  --note-12: oklch(0.52 0.16 95);
+  --blob-12: oklch(0.68 0.2 95);
+  --note-13: oklch(0.52 0.16 0);
+  --blob-13: oklch(0.68 0.2 0);
+  --note-14: oklch(0.52 0.16 245);
+  --blob-14: oklch(0.68 0.2 245);
+  --note-15: oklch(0.52 0.16 155);
+  --blob-15: oklch(0.68 0.2 155);
+  --note-16: oklch(0.52 0.16 300);
+  --blob-16: oklch(0.68 0.2 300);
+  --note-17: oklch(0.52 0.16 55);
+  --blob-17: oklch(0.68 0.2 55);
+  /* Decorative rings worn by circles and people in the World. */
+  --ring-gold: oklch(0.84 0.14 88);
+  --ring-rose: oklch(0.76 0.15 5);
+  --ring-sky: oklch(0.8 0.11 230);
+  --ring-mint: oklch(0.84 0.12 165);
+  --ring-violet: oklch(0.72 0.15 300);
   /* Terrain painted on the World page: grass, water, sand, forest, blossom, dusk. */
   --terrain-0: oklch(0.62 0.13 140);
   --terrain-1: oklch(0.6 0.12 235);
@@ -230,4 +290,57 @@
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
+}
+
+/* A sticky note in a pastel colour is light, so its writing turns dark. */
+@utility note-light {
+  --foreground: oklch(0.24 0 0);
+  --muted-foreground: oklch(0.4 0 0);
+  color: var(--foreground);
+}
+
+/* Decorative rings: a thin frame just outside a circle or a person. */
+@keyframes ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@utility world-ring-1 {
+  box-shadow:
+    0 0 0 2px var(--ring-gold),
+    0 0 14px 3px color-mix(in oklab, var(--ring-gold) 55%, transparent);
+}
+
+@utility world-ring-2 {
+  border: 2px dashed var(--ring-sky);
+  animation: ring-spin 40s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility world-ring-3 {
+  background: conic-gradient(
+    var(--ring-rose),
+    var(--ring-gold),
+    var(--ring-mint),
+    var(--ring-sky),
+    var(--ring-violet),
+    var(--ring-rose)
+  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), black calc(100% - 3px));
+  animation: ring-spin 18s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility world-ring-4 {
+  border: 3px dotted var(--ring-rose);
+}
+
+@utility world-ring-5 {
+  border: 5px double var(--ring-mint);
+  box-shadow: 0 0 10px 1px color-mix(in oklab, var(--ring-mint) 40%, transparent);
 }

@@ -1,12 +1,15 @@
 import {
   GOAL_ICON_DEFAULT,
   GOAL_NOTES_MAX,
+  WORLD_RINGS,
   goalSpanProblem,
   isMonth,
   type Goal,
   type GoalInput,
 } from "@/lib/core/world";
 import { fail, type Db } from "./client";
+
+const GOAL_IMAGES = "goal-images";
 
 function clean(input: GoalInput) {
   const title = input.title.replace(/\s+/g, " ").trim().slice(0, 200);
@@ -27,12 +30,22 @@ function clean(input: GoalInput) {
 export async function listGoals(db: Db): Promise<Goal[]> {
   const { data, error } = await db
     .from("goals")
-    .select("id,title,icon,notes,start_month,end_month,goal_people(person_id)")
+    .select("id,title,icon,notes,start_month,end_month,ring,image_path,goal_people(person_id)")
     .order("created_at")
     .order("id")
     .limit(500);
   if (error) fail("Could not load goals", error);
+  // Pictures are private, so each one is read through a link that only works for a while.
+  const paths = (data ?? []).flatMap((g) => (g.image_path ? [g.image_path] : []));
+  const urls = new Map<string, string>();
+  if (paths.length > 0) {
+    const signed = await db.storage.from(GOAL_IMAGES).createSignedUrls(paths, 60 * 60 * 24 * 7);
+    for (const s of signed.data ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
+  }
   return (data ?? []).map((g) => ({
+    ring: g.ring,
+    image_path: g.image_path,
+    image_url: (g.image_path && urls.get(g.image_path)) || null,
     id: g.id,
     title: g.title,
     icon: g.icon,
@@ -76,8 +89,46 @@ export async function updateGoal(db: Db, id: string, input: GoalInput): Promise<
 }
 
 export async function deleteGoal(db: Db, id: string): Promise<void> {
+  const { data } = await db.from("goals").select("image_path").eq("id", id).maybeSingle();
   const { error } = await db.from("goals").delete().eq("id", id);
   if (error) fail("Could not delete the goal", error);
+  if (data?.image_path) await db.storage.from(GOAL_IMAGES).remove([data.image_path]);
+}
+
+export async function setGoalRing(db: Db, id: string, ring: number): Promise<void> {
+  const clean = Math.max(0, Math.min(WORLD_RINGS - 1, Math.round(ring) || 0));
+  const { error } = await db.from("goals").update({ ring: clean }).eq("id", id);
+  if (error) fail("Could not change the ring", error);
+}
+
+const IMAGE_EXT: Record<string, string> = {
+  "image/webp": "webp",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+};
+
+/** Gives the goal its own picture, or with `null` goes back to the emoji. */
+export async function setGoalImage(db: Db, id: string, image: Blob | null): Promise<void> {
+  const { data: auth } = await db.auth.getUser();
+  if (!auth.user) throw new Error("Sign in again to change the picture.");
+  const before = await db.from("goals").select("image_path").eq("id", id).maybeSingle();
+  if (before.error || !before.data) fail("Could not find the goal", before.error);
+  let image_path: string | null = null;
+  if (image) {
+    const ext = IMAGE_EXT[image.type];
+    if (!ext) throw new Error("That picture type is not supported. Use a PNG, JPEG or WebP.");
+    image_path = `${auth.user.id}/${id}-${Date.now()}.${ext}`;
+    const up = await db.storage
+      .from(GOAL_IMAGES)
+      .upload(image_path, image, { contentType: image.type, cacheControl: "31536000" });
+    if (up.error) fail("Could not upload the picture", up.error);
+  }
+  const { error } = await db.from("goals").update({ image_path }).eq("id", id);
+  if (error) {
+    if (image_path) await db.storage.from(GOAL_IMAGES).remove([image_path]);
+    fail("Could not save the picture", error);
+  }
+  if (before.data.image_path) await db.storage.from(GOAL_IMAGES).remove([before.data.image_path]);
 }
 
 /** Puts one person on a goal. Adding someone who is already there is a no-op. */
