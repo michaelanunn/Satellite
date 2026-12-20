@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { EyeOff, LogOut } from "lucide-react";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { BrandMark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -32,6 +32,20 @@ export function AppShell({ email, children }: { email: string; children: ReactNo
   const navigate = useNavigate();
   const pathname = useLocation({ select: (l) => l.pathname });
 
+  // Side pages and the World start right under the header, whatever its height.
+  const headerRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const set = () =>
+      document.documentElement.style.setProperty("--shell-top", `${el.offsetHeight}px`);
+    set();
+    const observer = new ResizeObserver(set);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const layout = pathname === "/world" ? "bleed" : pathname === "/relationships" ? "wide" : "page";
+
   const signOut = async () => {
     await queryClient.cancelQueries();
     queryClient.clear();
@@ -41,7 +55,10 @@ export function AppShell({ email, children }: { email: string; children: ReactNo
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm"
+      >
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
           <Link to="/home" className="flex shrink-0 items-center gap-2">
             <BrandMark className="size-7" />
@@ -92,7 +109,14 @@ export function AppShell({ email, children }: { email: string; children: ReactNo
           </p>
         )}
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+      <main
+        className={cn(
+          layout === "page" && "mx-auto max-w-6xl px-4 py-8",
+          layout === "wide" && "px-4 py-6",
+        )}
+      >
+        {children}
+      </main>
     </div>
   );
 }

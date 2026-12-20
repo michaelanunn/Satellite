@@ -328,6 +328,31 @@ export type Database = {
         }
         Relationships: []
       }
+      world_spots: {
+        Row: {
+          key: string
+          updated_at: string
+          user_id: string
+          x: number
+          y: number
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          updated_at?: string
+          user_id?: string
+          x: number
+          y: number
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          user_id?: string
+          x?: number
+          y?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       person_friction_tags: {

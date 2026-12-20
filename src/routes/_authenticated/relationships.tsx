@@ -1,25 +1,22 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
-import { X } from "lucide-react";
+import { Palette, X } from "lucide-react";
 import { toast } from "sonner";
 import { emptyPerson } from "@/components/person-fields";
 import { PersonName, useOpenPerson } from "@/components/person-panel";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { TransferLinks } from "@/components/transfer-links";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
-import { createGroup, deleteGroup, renameGroup, setPersonGroup } from "@/lib/api/groups";
+import {
+  createGroup,
+  deleteGroup,
+  renameGroup,
+  setGroupColor,
+  setPersonGroup,
+} from "@/lib/api/groups";
 import { createPerson, deletePerson } from "@/lib/api/people";
 import { ATTENTION_STATUSES, type Person } from "@/lib/core/types";
 import { GROUP_COLORS, ORBIT_NAME, type Group } from "@/lib/core/world";
@@ -75,7 +72,6 @@ function RelationshipsPage() {
   const redact = useRedact();
   const openPerson = useOpenPerson();
   const [newGroup, setNewGroup] = useState("");
-  const [deleting, setDeleting] = useState<Person | null>(null);
 
   // An old card address lands here with ?person=…: open that page, then tidy the address.
   const linked = search.person;
@@ -109,6 +105,16 @@ function RelationshipsPage() {
     onSettled: refresh,
     onError,
   });
+  const recolor = useMutation({
+    mutationFn: (v: { id: string; color: number }) => setGroupColor(supabase, v.id, v.color),
+    onMutate: (v) => {
+      queryClient.setQueryData(groupsQuery().queryKey, (old) =>
+        old?.map((g) => (g.id === v.id ? { ...g, color: v.color } : g)),
+      );
+    },
+    onSettled: refresh,
+    onError,
+  });
   const removeGroup = useMutation({
     mutationFn: (id: string) => deleteGroup(supabase, id),
     onSuccess: refresh,
@@ -127,11 +133,19 @@ function RelationshipsPage() {
     onError,
   });
   const removePerson = useMutation({
-    mutationFn: (id: string) => deletePerson(supabase, id),
-    onSuccess: async () => {
-      setDeleting(null);
-      await queryClient.invalidateQueries();
+    mutationFn: (p: Person) => deletePerson(supabase, p.id),
+    // Gone from the note at once, with no question asked.
+    onMutate: async (p) => {
+      // A list still loading from before must not bring the name back.
+      await queryClient.cancelQueries({ queryKey: ["people"] });
+      queryClient.setQueryData(allPeopleQuery().queryKey, (old) =>
+        old?.filter((x) => x.id !== p.id),
+      );
     },
+    onSuccess: (_d, p) => {
+      toast.success(`${redact.name(p.id, p.name)} removed`);
+    },
+    onSettled: () => queryClient.invalidateQueries(),
     onError,
   });
   /** A typed name joins the group: an existing person moves there, a new name gets a page. */
@@ -171,7 +185,13 @@ function RelationshipsPage() {
   };
 
   return (
-    <div className="text-xs">
+    <div className="text-xs sm:w-1/2 sm:pr-4">
+      {/* The right half stays plain grey until a name is clicked; their page opens over it. */}
+      <div
+        aria-hidden="true"
+        data-testid="person-pane"
+        className="fixed top-[var(--shell-top,0px)] right-0 bottom-0 hidden w-1/2 border-l border-border bg-muted sm:block"
+      />
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="font-display text-xl tracking-tight">Relationships</h1>
         <span className="font-mono text-muted-foreground">
@@ -192,7 +212,7 @@ function RelationshipsPage() {
           }
           className="h-7 w-40 rounded-sm border border-input bg-card px-2 outline-hidden placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
-        <nav aria-label="More" className="ml-auto flex flex-wrap items-center gap-3">
+        <nav aria-label="More" className="flex flex-wrap items-center gap-3">
           {SUB_LINKS.map((l) => (
             <Link
               key={l.to}
@@ -218,6 +238,7 @@ function RelationshipsPage() {
             people={inGroup(g.id)}
             busy={addName.isPending}
             onRename={(name) => rename.mutate({ id: g.id, name })}
+            onColor={(color) => recolor.mutate({ id: g.id, color })}
             onDelete={() => removeGroup.mutate(g.id)}
             onAdd={(name) => addName.mutate({ name, groupId: g.id })}
             onRemove={(p) => move.mutate({ personId: p.id, groupId: null })}
@@ -230,7 +251,7 @@ function RelationshipsPage() {
           people={loose}
           busy={addName.isPending}
           onAdd={(name) => addName.mutate({ name, groupId: null })}
-          onRemove={setDeleting}
+          onRemove={(p) => removePerson.mutate(p)}
           onDropPerson={dropOn(null)}
         />
         <form onSubmit={onNewGroup} className="rounded-sm border border-dashed border-input p-2.5">
@@ -250,32 +271,6 @@ function RelationshipsPage() {
           />
         </form>
       </div>
-
-      <AlertDialog open={deleting !== null} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Remove {deleting ? redact.name(deleting.id, deleting.name) : "this person"}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Their notes, their debrief log and their place in goals and the World go with them.
-              This can't be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep them</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={removePerson.isPending}
-              onClick={(e) => {
-                e.preventDefault();
-                if (deleting) removePerson.mutate(deleting.id);
-              }}
-            >
-              {removePerson.isPending ? "Removing…" : "Remove"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }
@@ -287,6 +282,7 @@ interface NoteProps {
   busy: boolean;
   onAdd: (name: string) => void;
   onRename?: (name: string) => void;
+  onColor?: (color: number) => void;
   onDelete?: () => void;
   /** The x next to a name: out of the group, or out of Satellite for the orbit note. */
   onRemove: (person: Person) => void;
@@ -300,6 +296,7 @@ function Note({
   busy,
   onAdd,
   onRename,
+  onColor,
   onDelete,
   onRemove,
   onDropPerson,
@@ -364,6 +361,39 @@ function Note({
           <h2 className="min-w-0 flex-1 text-sm font-semibold">{title}</h2>
         )}
         <span className="font-mono text-foreground/60">{people.length}</span>
+        {group && onColor && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label={`Change colour of ${title}`}
+                title="Change colour"
+                className="rounded-sm p-0.5 text-foreground/50 hover:bg-background/30 hover:text-foreground"
+              >
+                <Palette className="size-3" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-auto p-2">
+              <div role="radiogroup" aria-label="Note colour" className="flex gap-1.5">
+                {NOTE_BG.map((bg, i) => (
+                  <button
+                    key={bg}
+                    type="button"
+                    role="radio"
+                    aria-checked={group.color === i}
+                    aria-label={`Colour ${i + 1}`}
+                    onClick={() => onColor(i)}
+                    className={cn(
+                      "size-6 rounded-full border-2",
+                      bg,
+                      group.color === i ? "border-foreground" : "border-transparent",
+                    )}
+                  />
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
         {onDelete && (
           <button
             type="button"

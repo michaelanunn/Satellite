@@ -9,34 +9,26 @@ import { PersonName } from "@/components/person-panel";
 import { PageHeader, RouteError, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { SheetTitle } from "@/components/ui/sheet";
+import { SidePage } from "@/components/side-page";
 import { supabase } from "@/integrations/supabase/client";
 import { createGoal, deleteGoal, updateGoal } from "@/lib/api/goals";
 import { createPerson } from "@/lib/api/people";
 import type { Person } from "@/lib/core/types";
 import {
-  GOAL_ICONS,
+  GOAL_ICON_DEFAULT,
+  GOAL_NOTES_MAX,
   formatGoalSpan,
   formatMonth,
   goalSpanProblem,
-  monthOptions,
   splitNames,
+  timelineMonths,
   type Goal,
 } from "@/lib/core/world";
 import { allPeopleQuery, goalsQuery } from "@/lib/queries";
@@ -106,7 +98,15 @@ function GoalsPage() {
                   {g.icon}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-display text-xl leading-tight break-words">{g.title}</h2>
+                  <h2 className="font-display text-xl leading-tight break-words">
+                    <button
+                      type="button"
+                      onClick={() => setEditing(g)}
+                      className="cursor-pointer text-left underline-offset-4 hover:underline"
+                    >
+                      {g.title}
+                    </button>
+                  </h2>
                   {(g.start_month || g.end_month) && (
                     <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                       {formatGoalSpan(g.start_month, g.end_month)}
@@ -128,7 +128,7 @@ function GoalsPage() {
                     </p>
                   )}
                   {g.notes && (
-                    <p className="mt-2 text-sm whitespace-pre-wrap break-words text-muted-foreground">
+                    <p className="mt-2 line-clamp-3 text-sm whitespace-pre-wrap break-words text-muted-foreground">
                       {redact.text(g.notes)}
                     </p>
                   )}
@@ -159,12 +159,12 @@ function GoalsPage() {
         </ul>
       )}
 
-      <GoalDialog target={editing} people={people} onClose={() => setEditing(null)} />
+      <GoalPage target={editing} people={people} onClose={() => setEditing(null)} />
     </>
   );
 }
 
-function GoalDialog({
+function GoalPage({
   target,
   people,
   onClose,
@@ -177,7 +177,7 @@ function GoalDialog({
   const redact = useRedact();
   const goal = target === "new" || target === null ? null : target;
   const [title, setTitle] = useState("");
-  const [icon, setIcon] = useState<string>(GOAL_ICONS[0]);
+  const [icon, setIcon] = useState<string>(GOAL_ICON_DEFAULT);
   const [notes, setNotes] = useState("");
   const [withNames, setWithNames] = useState("");
   const [start, setStart] = useState<string | null>(null);
@@ -187,7 +187,7 @@ function GoalDialog({
   useEffect(() => {
     if (target === null) return;
     setTitle(goal?.title ?? "");
-    setIcon(goal?.icon ?? GOAL_ICONS[0]);
+    setIcon(goal?.icon ?? GOAL_ICON_DEFAULT);
     setNotes(goal?.notes ?? "");
     setStart(goal?.start_month ?? null);
     setEnd(goal?.end_month ?? null);
@@ -196,7 +196,7 @@ function GoalDialog({
       return p ? [p.name] : [];
     });
     setWithNames(names.join(", "));
-    // Prefill only when the dialog opens.
+    // Prefill only when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
@@ -244,83 +244,70 @@ function GoalDialog({
   };
 
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <form onSubmit={onSubmit} className="grid gap-4">
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl">
-              {goal ? "Edit goal" : "New goal"}
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              A dream, its icon and the people you are working on it with.
-            </DialogDescription>
-          </DialogHeader>
-          <EmojiField value={icon} onChange={setIcon} quick={GOAL_ICONS} />
-          <div className="grid gap-1.5">
-            <Label htmlFor="goal-title">Goal</Label>
-            <Input
-              id="goal-title"
-              required
-              autoFocus
-              maxLength={200}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Musie app"
-              className="bg-card"
-            />
+    <SidePage open={target !== null} onClose={onClose}>
+      <form onSubmit={onSubmit} className="flex min-h-full flex-col px-8 pt-12 sm:px-14">
+        <SheetTitle className="sr-only">{goal ? "Edit goal" : "New goal"}</SheetTitle>
+        <EmojiField value={icon} onChange={setIcon} />
+        <input
+          aria-label="Goal"
+          required
+          autoFocus
+          maxLength={200}
+          autoComplete="off"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Untitled goal"
+          className="mt-3 w-full border-0 bg-transparent font-display text-4xl tracking-tight outline-hidden placeholder:text-muted-foreground/60"
+        />
+        <div className="mt-5 grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
+          <span className="text-muted-foreground">Timeline</span>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+            <MonthSelect label="Starts" value={start} onChange={setStart} />
+            <span className="text-muted-foreground">–</span>
+            <MonthSelect label="Ends" value={end} onChange={setEnd} />
           </div>
-          <div className="grid gap-1.5">
-            <span className="text-sm font-medium">Timeline</span>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-              <MonthSelect label="Starts" value={start} onChange={setStart} />
-              <span className="text-muted-foreground">–</span>
-              <MonthSelect label="Ends" value={end} onChange={setEnd} />
-            </div>
-            {spanProblem && <p className="text-xs text-danger">{spanProblem}</p>}
-          </div>
+          {spanProblem && <p className="col-start-2 text-xs text-danger">{spanProblem}</p>}
           {!redact.on && (
-            <div className="grid gap-1.5">
-              <Label htmlFor="goal-with">Working on it with</Label>
-              <Input
+            <>
+              <label htmlFor="goal-with" className="text-muted-foreground">
+                With
+              </label>
+              <input
                 id="goal-with"
                 value={withNames}
                 onChange={(e) => setWithNames(e.target.value)}
-                placeholder="Carl Perry"
+                placeholder="Carl Perry, …"
+                title="Separate names with commas. A new name gets its own page."
                 autoComplete="off"
-                className="bg-card"
+                className="h-9 w-full rounded-sm border-0 bg-transparent px-1 outline-hidden placeholder:text-muted-foreground/60 hover:bg-accent/50 focus-visible:bg-accent/50"
               />
-              <p className="text-xs text-muted-foreground">
-                Separate names with commas. A name you don't have yet gets its own card.
-              </p>
-            </div>
+            </>
           )}
-          {!redact.on && (
-            <div className="grid gap-1.5">
-              <Label htmlFor="goal-notes">Notes</Label>
-              <Textarea
-                id="goal-notes"
-                rows={3}
-                maxLength={4000}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="bg-card text-sm"
-              />
-            </div>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={save.isPending || !title.trim() || Boolean(spanProblem)}
-            >
-              {save.isPending ? "Saving…" : goal ? "Save goal" : "Add goal"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </div>
+        {redact.on ? (
+          <p className="mt-6 flex-1 text-sm text-muted-foreground">
+            Notes and names are hidden in the private view.
+          </p>
+        ) : (
+          <textarea
+            aria-label="Notes"
+            maxLength={GOAL_NOTES_MAX}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Write anything about this goal…"
+            className="mt-6 min-h-[50vh] w-full flex-1 resize-none border-0 bg-transparent text-[15px] leading-7 outline-hidden placeholder:text-muted-foreground/60"
+          />
+        )}
+        <div className="sticky bottom-0 -mx-8 flex justify-end gap-2 border-t border-border bg-background px-8 py-3 sm:-mx-14 sm:px-14">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+          <Button type="submit" disabled={save.isPending || !title.trim() || Boolean(spanProblem)}>
+            {save.isPending ? "Saving…" : goal ? "Save goal" : "Add goal"}
+          </Button>
+        </div>
+      </form>
+    </SidePage>
   );
 }
 
@@ -335,12 +322,14 @@ function MonthSelect({
   value: string | null;
   onChange: (month: string | null) => void;
 }) {
-  const months = monthOptions(new Date().getFullYear(), 1, 10);
-  // A month saved outside the offered years still has to show.
+  const now = new Date();
+  // Six months back from today, then the years ahead.
+  const months = timelineMonths(now.getFullYear(), now.getMonth() + 1);
+  // A month saved outside the offered range still has to show.
   const options = value && !months.includes(value) ? [value, ...months].sort() : months;
   return (
     <Select value={value ?? NO_MONTH} onValueChange={(v) => onChange(v === NO_MONTH ? null : v)}>
-      <SelectTrigger aria-label={label} className="bg-card">
+      <SelectTrigger aria-label={label} className="h-9 bg-card">
         <SelectValue />
       </SelectTrigger>
       <SelectContent className="max-h-72">

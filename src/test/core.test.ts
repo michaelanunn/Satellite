@@ -249,3 +249,53 @@ describe("world zoom and terrain", () => {
     expect(strokePath("5,5")).toBe("M5,5 L5,5");
   });
 });
+
+import { peopleOnProjects, placeClusters, timelineMonths } from "@/lib/core/world";
+
+describe("goal timeline months", () => {
+  it("starts six months in the past and leaves earlier years out", () => {
+    const months = timelineMonths(2026, 12);
+    expect(months[0]).toBe("2026-06");
+    expect(months).toContain("2026-08");
+    expect(months).toContain("2027-02");
+    expect(months.some((m) => m.startsWith("2025"))).toBe(false);
+  });
+
+  it("crosses a year boundary going back", () => {
+    expect(timelineMonths(2027, 2)[0]).toBe("2026-08");
+  });
+});
+
+describe("world circles", () => {
+  it("shows someone on a project in the project, not in their circle", () => {
+    const goal = {
+      id: "g",
+      title: "Musie app",
+      icon: "🎵",
+      notes: "",
+      start_month: null,
+      end_month: null,
+      person_ids: ["carl"],
+    };
+    const on = peopleOnProjects([goal]);
+    expect(on.has("carl")).toBe(true);
+    expect(on.has("ana")).toBe(false);
+  });
+
+  it("keeps a dragged circle where it was left and lays out the rest in rows", () => {
+    const placed = placeClusters(
+      [
+        { key: "a", size: 300 },
+        { key: "b", size: 300 },
+        { key: "c", size: 300 },
+      ],
+      new Map([["b", { x: -500, y: 900 }]]),
+      800,
+      50,
+    );
+    expect(placed.get("b")).toEqual({ x: -500, y: 900 });
+    expect(placed.get("a")).toEqual({ x: 50, y: 50 });
+    // "c" takes the next free place in the row, as if "b" were not there.
+    expect(placed.get("c")).toEqual({ x: 400, y: 50 });
+  });
+});

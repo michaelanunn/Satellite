@@ -1,4 +1,11 @@
-import { goalSpanProblem, isMonth, type Goal, type GoalInput } from "@/lib/core/world";
+import {
+  GOAL_ICON_DEFAULT,
+  GOAL_NOTES_MAX,
+  goalSpanProblem,
+  isMonth,
+  type Goal,
+  type GoalInput,
+} from "@/lib/core/world";
 import { fail, type Db } from "./client";
 
 function clean(input: GoalInput) {
@@ -12,8 +19,8 @@ function clean(input: GoalInput) {
     title,
     start_month,
     end_month,
-    icon: input.icon.trim().slice(0, 16) || "✨",
-    notes: input.notes.trim().slice(0, 4000),
+    icon: input.icon.trim().slice(0, 16) || GOAL_ICON_DEFAULT,
+    notes: input.notes.trim().slice(0, GOAL_NOTES_MAX),
   };
 }
 

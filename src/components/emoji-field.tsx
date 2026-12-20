@@ -1,95 +1,100 @@
-import { EmojiPicker } from "frimousse";
-import { useState } from "react";
-import { cn } from "@/lib/utils";
+import { EmojiPicker, type EmojiPickerListComponents } from "frimousse";
+import { useLayoutEffect, useRef, useState } from "react";
 
 interface Props {
   value: string;
   onChange: (emoji: string) => void;
-  /** A few one-tap choices shown beside the full picker. */
-  quick: readonly string[];
 }
 
-/** Pick any emoji: a few quick choices, plus the whole searchable set. */
-export function EmojiField({ value, onChange, quick }: Props) {
+/** One emoji takes this much width; the picker fits as many per row as its width allows. */
+const CELL = 38;
+
+const COMPONENTS: Partial<EmojiPickerListComponents> = {
+  CategoryHeader: ({ category, ...props }) => (
+    <div
+      className="bg-card px-2 pt-2 pb-1 font-mono text-[11px] uppercase tracking-wide text-muted-foreground"
+      {...props}
+    >
+      {category.label}
+    </div>
+  ),
+  // A grid, so every row spans the full width with no empty strip at the side.
+  Row: ({ children, style, ...props }) => (
+    <div
+      {...props}
+      style={{
+        ...style,
+        display: "grid",
+        gridTemplateColumns: "repeat(var(--frimousse-list-columns), minmax(0, 1fr))",
+      }}
+    >
+      {children}
+    </div>
+  ),
+  Emoji: ({ emoji, ...props }) => (
+    <button
+      type="button"
+      className="flex h-9 items-center justify-center rounded-sm text-xl data-[active]:bg-accent"
+      {...props}
+    >
+      {emoji.emoji}
+    </button>
+  ),
+};
+
+/** The chosen emoji; clicking it opens the whole searchable set. */
+export function EmojiField({ value, onChange }: Props) {
   const [open, setOpen] = useState(false);
+  const [columns, setColumns] = useState(9);
+  const box = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setColumns(Math.max(5, Math.floor(el.clientWidth / CELL)));
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-1">
-        <span
-          aria-label={`Chosen icon ${value}`}
-          className="mr-1 flex size-11 items-center justify-center rounded-sm border border-ring bg-accent text-2xl"
-        >
-          {value}
-        </span>
-        {quick.map((i) => (
-          <button
-            key={i}
-            type="button"
-            aria-label={`Icon ${i}`}
-            aria-pressed={value === i}
-            onClick={() => onChange(i)}
-            className={cn("size-8 rounded-sm text-lg hover:bg-accent", value === i && "bg-accent")}
-          >
-            {i}
-          </button>
-        ))}
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-          className="ml-1 rounded-sm border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-        >
-          {open ? "Hide emoji" : "All emoji"}
-        </button>
-      </div>
+    <div ref={box} className="grid gap-2">
+      <button
+        type="button"
+        aria-label={`Icon ${value} — change`}
+        aria-expanded={open}
+        title="Change icon"
+        onClick={() => setOpen((o) => !o)}
+        className="flex size-14 items-center justify-center rounded-sm text-5xl leading-none hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {value}
+      </button>
       {open && (
         <EmojiPicker.Root
-          columns={9}
+          columns={columns}
           onEmojiSelect={({ emoji }) => {
             onChange(emoji);
             setOpen(false);
           }}
-          className="flex h-64 w-full flex-col rounded-sm border border-border bg-card"
+          className="flex h-72 w-full flex-col overflow-hidden rounded-sm border border-border bg-card"
         >
           <EmojiPicker.Search
             aria-label="Search emoji"
             placeholder="Search emoji"
             className="m-2 h-8 rounded-sm border border-input bg-background px-2 text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           />
-          <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
+          <EmojiPicker.Viewport
+            className="relative flex-1 outline-hidden"
+            style={{ scrollbarGutter: "auto" }}
+          >
             <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
               Loading…
             </EmojiPicker.Loading>
             <EmojiPicker.Empty className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
               No emoji found.
             </EmojiPicker.Empty>
-            <EmojiPicker.List
-              className="pb-2 select-none"
-              components={{
-                CategoryHeader: ({ category, ...props }) => (
-                  <div
-                    className="bg-card px-3 pt-2 pb-1 font-mono text-[11px] uppercase tracking-wide text-muted-foreground"
-                    {...props}
-                  >
-                    {category.label}
-                  </div>
-                ),
-                Row: ({ children, ...props }) => (
-                  <div className="scroll-my-1 px-2" {...props}>
-                    {children}
-                  </div>
-                ),
-                Emoji: ({ emoji, ...props }) => (
-                  <button
-                    type="button"
-                    className="flex size-8 items-center justify-center rounded-sm text-lg data-[active]:bg-accent"
-                    {...props}
-                  >
-                    {emoji.emoji}
-                  </button>
-                ),
-              }}
-            />
+            <EmojiPicker.List className="select-none" components={COMPONENTS} />
           </EmojiPicker.Viewport>
         </EmojiPicker.Root>
       )}

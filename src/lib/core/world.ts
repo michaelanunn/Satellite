@@ -40,8 +40,9 @@ export interface GoalInput {
   person_ids: string[];
 }
 
-/** Quick picks; any emoji can be a goal's icon. */
-export const GOAL_ICONS = ["✨", "🎵", "🚀", "💰", "📚", "🏠", "❤️", "🌍", "💪", "🎨"] as const;
+/** A new goal's icon until another emoji is picked. */
+export const GOAL_ICON_DEFAULT = "✨";
+export const GOAL_NOTES_MAX = 20000;
 
 export function clampBlobSize(n: number): number {
   if (!Number.isFinite(n)) return BLOB_START;
@@ -151,6 +152,17 @@ export function monthOptions(year: number, back = 3, ahead = 10): string[] {
   return out;
 }
 
+/** Months offered for a goal's timeline: from `back` months before the given month, onwards. */
+export function timelineMonths(year: number, month: number, back = 6, count = 126): string[] {
+  const out: string[] = [];
+  const first = year * 12 + (month - 1) - back;
+  for (let i = 0; i < count; i++) {
+    const n = first + i;
+    out.push(`${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`);
+  }
+  return out;
+}
+
 // Terrain: brush strokes painted under the World's clusters, in world coordinates.
 export const TERRAIN_COLORS = 6;
 export const TERRAIN_WIDTHS = [24, 56, 110] as const;
@@ -196,4 +208,52 @@ export function zoomAround(view: WorldView, px: number, py: number, zoom: number
   const next = Math.max(WORLD_ZOOM_MIN, Math.min(WORLD_ZOOM_MAX, zoom));
   const k = next / view.zoom;
   return { zoom: next, x: px - (px - view.x) * k, y: py - (py - view.y) * k };
+}
+
+/** The World is laid out at this width before anything is dragged. */
+export const WORLD_WIDTH = 1600;
+/** Room above each circle for its name (and a project's timeline). */
+export const CLUSTER_LABEL = 40;
+
+export interface Spot {
+  key: string;
+  x: number;
+  y: number;
+}
+
+/** Everyone who is on at least one project; in the World they sit there, not in their circle. */
+export function peopleOnProjects(goals: readonly Goal[]): Set<string> {
+  return new Set(goals.flatMap((g) => g.person_ids));
+}
+
+/**
+ * Where each circle sits (top-left of its box). A circle the user dragged stays where it was
+ * left; the others are laid out in rows.
+ */
+export function placeClusters(
+  items: readonly { key: string; size: number }[],
+  saved: ReadonlyMap<string, Point>,
+  width = WORLD_WIDTH,
+  gap = 48,
+): Map<string, Point> {
+  const out = new Map<string, Point>();
+  let x = gap;
+  let y = gap;
+  let rowHeight = 0;
+  for (const item of items) {
+    const kept = saved.get(item.key);
+    if (kept) {
+      out.set(item.key, kept);
+      continue;
+    }
+    if (x > gap && x + item.size > width - gap) {
+      x = gap;
+      y += rowHeight + CLUSTER_LABEL + gap;
+      rowHeight = 0;
+    }
+    out.set(item.key, { x, y });
+    x += item.size + gap;
+    rowHeight = Math.max(rowHeight, item.size);
+  }
+  return out;
 }

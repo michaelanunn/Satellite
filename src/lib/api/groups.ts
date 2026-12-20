@@ -34,6 +34,12 @@ export async function renameGroup(db: Db, id: string, name: string): Promise<voi
   if (error) fail("Could not rename the group", error);
 }
 
+export async function setGroupColor(db: Db, id: string, color: number): Promise<void> {
+  const clean = ((Math.round(color) % GROUP_COLORS) + GROUP_COLORS) % GROUP_COLORS;
+  const { error } = await db.from("groups").update({ color: clean }).eq("id", id);
+  if (error) fail("Could not change the colour", error);
+}
+
 /** Deleting a group keeps its people; they go back to the orbit of support. */
 export async function deleteGroup(db: Db, id: string): Promise<void> {
   const { error } = await db.from("groups").delete().eq("id", id);

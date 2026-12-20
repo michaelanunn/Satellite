@@ -9,7 +9,9 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { useLocation } from "@tanstack/react-router";
+import { SidePage } from "@/components/side-page";
+import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
 import { updatePerson } from "@/lib/api/people";
 import { PERSON_NOTES_MAX, type Person } from "@/lib/core/types";
@@ -26,18 +28,20 @@ export function useOpenPerson() {
 
 export function PersonPanelProvider({ children }: { children: ReactNode }) {
   const [id, setId] = useState<string | null>(null);
+  // The page belongs to the tab it was opened on.
+  const pathname = useLocation({ select: (l) => l.pathname });
+  const seen = useRef(pathname);
+  useEffect(() => {
+    if (seen.current === pathname) return;
+    seen.current = pathname;
+    setId(null);
+  }, [pathname]);
   return (
     <OpenPersonContext.Provider value={setId}>
       {children}
-      <Sheet open={id !== null} onOpenChange={(open) => !open && setId(null)}>
-        <SheetContent
-          side="right"
-          aria-describedby={undefined}
-          className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:w-1/2 sm:max-w-none"
-        >
-          {id && <PanelBody key={id} id={id} />}
-        </SheetContent>
-      </Sheet>
+      <SidePage open={id !== null} onClose={() => setId(null)}>
+        {id && <PanelBody key={id} id={id} />}
+      </SidePage>
     </OpenPersonContext.Provider>
   );
 }

@@ -22,6 +22,20 @@
       "when": 1797728271360,
       "tag": "0002_notes_timeline_terrain",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797730499028,
+      "tag": "0003_world_spots",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797730577156,
+      "tag": "0004_goal_notes_longer",
+      "breakpoints": true
     }
   ]
 }

@@ -9,42 +9,32 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Maximize, Minus, Paintbrush, Plus, Undo2, X } from "lucide-react";
+import { Maximize, Minus, Paintbrush, Plus, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { useOpenPerson } from "@/components/person-panel";
-import { PageHeader, RouteError, RouteNotFound } from "@/components/route-states";
+import { RouteError, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { addGoalPerson, removeGoalPerson } from "@/lib/api/goals";
-import { addConnection, removeConnection, setPersonGroup, setPersonSize } from "@/lib/api/groups";
+import { setPersonGroup, setPersonSize } from "@/lib/api/groups";
+import { setSpot } from "@/lib/api/spots";
 import { addStroke, clearTerrain, removeStroke } from "@/lib/api/terrain";
 import type { Person } from "@/lib/core/types";
 import {
+  CLUSTER_LABEL,
   ORBIT_NAME,
   TERRAIN_WIDTHS,
+  WORLD_WIDTH,
+  WORLD_ZOOM_MIN,
   blobDiameter,
   clusterLayout,
   encodeStroke,
+  formatGoalSpan,
   nextBlobSize,
+  peopleOnProjects,
+  placeClusters,
   strokePath,
   zoomAround,
-  type Connection,
-  type Goal,
-  type Group,
   type Point,
   type WorldView,
 } from "@/lib/core/world";
@@ -54,6 +44,7 @@ import {
   connectionsQuery,
   goalsQuery,
   groupsQuery,
+  spotsQuery,
   terrainQuery,
 } from "@/lib/queries";
 import { useRedact } from "@/hooks/use-redact";
@@ -83,6 +74,7 @@ export const Route = createFileRoute("/_authenticated/world")({
       context.queryClient.ensureQueryData(connectionsQuery()),
       context.queryClient.ensureQueryData(goalsQuery()),
       context.queryClient.ensureQueryData(terrainQuery()),
+      context.queryClient.ensureQueryData(spotsQuery()),
     ]),
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
@@ -108,9 +100,8 @@ interface PendingStroke extends Brush {
 }
 
 const NEUTRAL_BLOB = "bg-muted-foreground";
-/** The world is laid out at this width; zooming out shows more of it at once. */
-const WORLD_WIDTH = 1600;
-const WHEEL_INTENSITY = 0.0015;
+const WHEEL_INTENSITY = 0.004;
+const ZOOM_STEP = 1.6;
 const DEFAULT_BRUSH: Brush = { color: 0, width: TERRAIN_WIDTHS[1] };
 
 function WorldPage() {
@@ -119,9 +110,10 @@ function WorldPage() {
   const { data: connections } = useSuspenseQuery(connectionsQuery());
   const { data: goals } = useSuspenseQuery(goalsQuery());
   const { data: terrain } = useSuspenseQuery(terrainQuery());
+  const { data: spots } = useSuspenseQuery(spotsQuery());
   const queryClient = useQueryClient();
   const redact = useRedact();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const openPerson = useOpenPerson();
   const [dropId, setDropId] = useState<string | null>(null);
 
   const groupById = new Map(groups.map((g) => [g.id, g]));
@@ -131,7 +123,9 @@ function WorldPage() {
     return g ? pick(BLOB_BG, g.color, NEUTRAL_BLOB) : NEUTRAL_BLOB;
   };
   const homeOf = (p: Person) => (p.group_id && groupById.has(p.group_id) ? p.group_id : null);
-  const loose = people.filter((p) => homeOf(p) === null);
+  // Someone on a project sits in that project, not in the circle they came from.
+  const onProject = peopleOnProjects(goals);
+  const loose = people.filter((p) => homeOf(p) === null && !onProject.has(p.id));
   const onError = (e: unknown) => toast.error(e instanceof Error ? e.message : "That didn't save");
 
   const grow = useMutation({
@@ -151,22 +145,26 @@ function WorldPage() {
     grow.mutate({ id: p.id, size });
   };
 
-  // Dropping a blob on a project puts that person on it; on an ecosystem, moves them there.
-  const joinGoal = useMutation({
-    mutationFn: (v: { goalId: string; personId: string }) =>
-      addGoalPerson(supabase, v.goalId, v.personId),
+  // Dropping a blob on a project puts that person on it; dragging them out takes them off.
+  const changeProjects = useMutation({
+    mutationFn: async (v: { personId: string; join?: string; leave?: string }) => {
+      if (v.join) await addGoalPerson(supabase, v.join, v.personId);
+      if (v.leave) await removeGoalPerson(supabase, v.leave, v.personId);
+    },
     onMutate: (v) => {
       queryClient.setQueryData(goalsQuery().queryKey, (old) =>
-        old?.map((g) =>
-          g.id === v.goalId && !g.person_ids.includes(v.personId)
-            ? { ...g, person_ids: [...g.person_ids, v.personId] }
-            : g,
-        ),
+        old?.map((g) => {
+          if (g.id === v.join && !g.person_ids.includes(v.personId))
+            return { ...g, person_ids: [...g.person_ids, v.personId] };
+          if (g.id === v.leave)
+            return { ...g, person_ids: g.person_ids.filter((id) => id !== v.personId) };
+          return g;
+        }),
       );
     },
     onSuccess: (_d, v) => {
       const person = personById.get(v.personId);
-      const goal = goals.find((g) => g.id === v.goalId);
+      const goal = goals.find((g) => g.id === v.join);
       if (person && goal)
         toast.success(`${redact.name(person.id, person.name)} joined ${goal.title}`);
     },
@@ -195,22 +193,96 @@ function WorldPage() {
   };
   const dragOver = (x: number, y: number, dragged: HTMLElement) =>
     setDropId(dropTargetAt(x, y, dragged));
-  const drop = (p: Person, x: number, y: number, dragged: HTMLElement) => {
+  const drop = (p: Person, x: number, y: number, dragged: HTMLElement, from: string) => {
     const target = dropTargetAt(x, y, dragged);
     setDropId(null);
-    if (!target) return;
-    const at = target.indexOf(":");
-    const kind = target.slice(0, at);
-    const id = target.slice(at + 1);
-    if (kind === "goal") {
-      const goal = goals.find((g) => g.id === id);
-      if (!goal || goal.person_ids.includes(p.id)) return;
-      joinGoal.mutate({ goalId: goal.id, personId: p.id });
-    } else if (kind === "group") {
-      const groupId = id || null;
+    if (!target || target === from) return;
+    const split = (key: string) => {
+      const at = key.indexOf(":");
+      return { kind: key.slice(0, at), id: key.slice(at + 1) };
+    };
+    const to = split(target);
+    const source = split(from);
+    const leave = source.kind === "goal" ? source.id : undefined;
+    if (to.kind === "goal") {
+      const goal = goals.find((g) => g.id === to.id);
+      if (!goal) return;
+      const join = goal.person_ids.includes(p.id) ? undefined : goal.id;
+      if (join || leave)
+        changeProjects.mutate({
+          personId: p.id,
+          ...(join ? { join } : {}),
+          ...(leave ? { leave } : {}),
+        });
+    } else if (to.kind === "group") {
+      const groupId = to.id || null;
+      if (leave) changeProjects.mutate({ personId: p.id, leave });
       if (homeOf(p) !== groupId) moveHome.mutate({ personId: p.id, groupId });
     }
   };
+
+  // --- Circles: where each one sits, and dragging them around -------------------------------
+  const clusters = [
+    ...goals.map((g) => ({
+      key: `goal:${g.id}`,
+      label: g.title,
+      icon: g.icon,
+      span: formatGoalSpan(g.start_month, g.end_month),
+      tone: "border border-dashed border-input bg-background/40",
+      members: g.person_ids.flatMap((id) => {
+        const p = personById.get(id);
+        return p ? [p] : [];
+      }),
+    })),
+    ...groups.map((g) => ({
+      key: `group:${g.id}`,
+      label: g.name,
+      icon: undefined,
+      span: "",
+      tone: pick(NOTE_BG_SOFT, g.color, "bg-secondary/60"),
+      members: people.filter((p) => p.group_id === g.id && !onProject.has(p.id)),
+    })),
+    {
+      key: "group:",
+      label: ORBIT_NAME,
+      icon: undefined,
+      span: "",
+      tone: "bg-secondary/60",
+      members: loose,
+    },
+  ].map((c) => ({ ...c, size: clusterLayout(c.members.length, Boolean(c.icon)).size }));
+  const placed = placeClusters(
+    clusters,
+    new Map(spots.map((sp) => [sp.key, { x: sp.x, y: sp.y }])),
+  );
+  const moveCluster = useMutation({
+    mutationFn: (v: { key: string; x: number; y: number }) => setSpot(supabase, v),
+    onMutate: (v) => {
+      queryClient.setQueryData(spotsQuery().queryKey, (old) => [
+        ...(old ?? []).filter((sp) => sp.key !== v.key),
+        v,
+      ]);
+    },
+    onError: (e) => {
+      onError(e);
+      void queryClient.invalidateQueries({ queryKey: ["spots"] });
+    },
+  });
+  const bounds = useRef<{ minX: number; minY: number; maxX: number; maxY: number } | null>(null);
+  bounds.current = clusters.reduce<typeof bounds.current>((b, c) => {
+    const at = placed.get(c.key);
+    if (!at) return b;
+    const right = at.x + c.size;
+    const bottom = at.y + CLUSTER_LABEL + c.size;
+    return b
+      ? {
+          minX: Math.min(b.minX, at.x),
+          minY: Math.min(b.minY, at.y),
+          maxX: Math.max(b.maxX, right),
+          maxY: Math.max(b.maxY, bottom),
+        }
+      : { minX: at.x, minY: at.y, maxX: right, maxY: bottom };
+  }, null);
 
   // --- Zoom and pan -------------------------------------------------------------------------
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -223,8 +295,22 @@ function WorldPage() {
   const fit = useCallback(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const zoom = Math.min(1, el.clientWidth / WORLD_WIDTH);
-    setView(zoomAround({ zoom: 1, x: 0, y: 0 }, 0, 0, zoom));
+    const b = bounds.current;
+    if (!b) return;
+    // Everything in view, with room for the tools at the top.
+    const pad = 48;
+    const top = 56;
+    const width = b.maxX - b.minX + pad * 2;
+    const height = b.maxY - b.minY + pad * 2;
+    const zoom = Math.max(
+      WORLD_ZOOM_MIN,
+      Math.min(1, el.clientWidth / width, (el.clientHeight - top) / height),
+    );
+    setView({
+      zoom,
+      x: (el.clientWidth - (b.minX + b.maxX) * zoom) / 2,
+      y: top + (el.clientHeight - top - (b.minY + b.maxY) * zoom) / 2,
+    });
   }, []);
   useLayoutEffect(fit, [fit, empty]);
 
@@ -289,6 +375,25 @@ function WorldPage() {
     onError,
   });
   const lastStroke = terrain[terrain.length - 1];
+  const canUndo = Boolean(lastStroke) && pending.length === 0 && !undoStroke.isPending;
+  const undoLast = () => {
+    if (lastStroke && canUndo) undoStroke.mutate(lastStroke.id);
+  };
+  const undoRef = useRef(undoLast);
+  undoRef.current = undoLast;
+  // Ctrl+Z (Cmd+Z on a Mac) takes back the last brush stroke, unless a text field has the keys.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "z" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey)
+        return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      e.preventDefault();
+      undoRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // --- Pointer gestures on the background: pan, pinch, or paint -----------------------------
   const pointers = useRef(new Map<number, Point>());
@@ -364,7 +469,7 @@ function WorldPage() {
   };
 
   // --- Lines between people who know each other, measured from where their blobs sit --------
-  const blobEls = useRef(new Map<string, HTMLElement>());
+  const blobEls = useRef(new Map<string, Set<HTMLElement>>());
   const [lines, setLines] = useState<Line[]>([]);
   const measure = useCallback(() => {
     const content = contentRef.current;
@@ -372,7 +477,7 @@ function WorldPage() {
     const box = content.getBoundingClientRect();
     const zoom = viewRef.current.zoom;
     const centre = (id: string) => {
-      const el = blobEls.current.get(id);
+      const el = blobEls.current.get(id)?.values().next().value;
       if (!el) return null;
       const r = el.getBoundingClientRect();
       return { x: (r.left - box.left) / zoom, y: (r.top - box.top) / zoom };
@@ -388,7 +493,8 @@ function WorldPage() {
   const layoutKey =
     people.map((p) => `${p.id}:${p.group_id ?? ""}`).join("|") +
     groups.length +
-    goals.map((g) => g.person_ids.length).join(",");
+    goals.map((g) => g.person_ids.join(".")).join(",") +
+    spots.map((sp) => `${sp.key}@${sp.x},${sp.y}`).join("|");
   useLayoutEffect(() => {
     measure();
     const content = contentRef.current;
@@ -398,274 +504,249 @@ function WorldPage() {
     return () => observer.disconnect();
   }, [measure, layoutKey]);
 
-  const register = (id: string) => (el: HTMLElement | null) => {
-    if (el) blobEls.current.set(id, el);
-    else blobEls.current.delete(id);
+  const register = (id: string) => (el: HTMLElement) => {
+    const set = blobEls.current.get(id) ?? new Set<HTMLElement>();
+    set.add(el);
+    blobEls.current.set(id, set);
+    return () => {
+      set.delete(el);
+    };
   };
 
-  const open = openId ? personById.get(openId) : undefined;
   const blobProps = {
     blobColor,
     getZoom: () => viewRef.current.zoom,
     onTap: tap,
-    onHold: (p: Person) => setOpenId(p.id),
+    onHold: (p: Person) => openPerson(p.id),
     onDragOver: dragOver,
     onDrop: drop,
   };
 
-  return (
-    <>
-      <PageHeader
-        title="World"
-        lead="Tap someone to grow them, hold to see who they know, drag them into a project."
-      />
+  const painted = terrain.length > 0 || pending.length > 0 || (draft !== null && brush !== null);
 
-      {empty ? (
-        <p className="text-sm text-muted-foreground">
-          No one here yet. Add names on the{" "}
-          <Link to="/relationships" className="text-foreground underline underline-offset-2">
-            Relationships
-          </Link>{" "}
-          page and they will appear as clusters.
-        </p>
-      ) : (
-        <>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1" role="group" aria-label="Zoom">
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                aria-label="Zoom out"
-                onClick={() => zoomBy(1 / 1.3)}
-              >
-                <Minus />
-              </Button>
-              <span className="w-12 text-center font-mono text-xs text-muted-foreground">
-                {Math.round(view.zoom * 100)}%
-              </span>
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                aria-label="Zoom in"
-                onClick={() => zoomBy(1.3)}
-              >
-                <Plus />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                aria-label="Fit the world"
-                title="Fit the world"
-                onClick={fit}
-              >
-                <Maximize />
-              </Button>
+  if (empty)
+    return (
+      <p className="p-8 text-sm text-muted-foreground">
+        No one here yet. Add names on the{" "}
+        <Link to="/relationships" className="text-foreground underline underline-offset-2">
+          Relationships
+        </Link>{" "}
+        page and they will appear as clusters.
+      </p>
+    );
+
+  return (
+    <div className="relative h-[calc(100dvh-var(--shell-top,3.5rem))] min-h-[26rem]">
+      <div className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-md bg-background/80 p-1.5 backdrop-blur-sm">
+        <div className="flex items-center gap-1" role="group" aria-label="Zoom">
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-8"
+            aria-label="Zoom out"
+            onClick={() => zoomBy(1 / ZOOM_STEP)}
+          >
+            <Minus />
+          </Button>
+          <span className="w-12 text-center font-mono text-xs text-muted-foreground">
+            {Math.round(view.zoom * 100)}%
+          </span>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-8"
+            aria-label="Zoom in"
+            onClick={() => zoomBy(ZOOM_STEP)}
+          >
+            <Plus />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-8"
+            aria-label="Fit the world"
+            title="Fit the world"
+            onClick={fit}
+          >
+            <Maximize />
+          </Button>
+        </div>
+        <Button
+          variant={brush ? "default" : "outline"}
+          size="sm"
+          className="h-8"
+          aria-pressed={brush !== null}
+          onClick={() => {
+            setBrush((b) => (b ? null : DEFAULT_BRUSH));
+            setConfirmClear(false);
+          }}
+        >
+          <Paintbrush />
+          {brush ? "Done painting" : "Paint terrain"}
+        </Button>
+        {brush && (
+          <>
+            <div className="flex items-center gap-1" role="radiogroup" aria-label="Colour">
+              {TERRAIN_BG.map((bg, i) => (
+                <button
+                  key={bg}
+                  type="button"
+                  role="radio"
+                  aria-checked={brush.color === i}
+                  aria-label={`Colour ${i + 1}`}
+                  onClick={() => setBrush({ ...brush, color: i })}
+                  className={cn(
+                    "size-6 rounded-full border-2",
+                    bg,
+                    brush.color === i ? "border-foreground" : "border-transparent",
+                  )}
+                />
+              ))}
+            </div>
+            <div className="flex items-center gap-1" role="radiogroup" aria-label="Brush size">
+              {TERRAIN_WIDTHS.map((w, i) => (
+                <button
+                  key={w}
+                  type="button"
+                  role="radio"
+                  aria-checked={brush.width === w}
+                  aria-label={["Small brush", "Medium brush", "Large brush"][i]}
+                  onClick={() => setBrush({ ...brush, width: w })}
+                  className={cn(
+                    "flex size-8 items-center justify-center rounded-sm border",
+                    brush.width === w ? "border-ring bg-accent" : "border-transparent",
+                  )}
+                >
+                  <span
+                    className="rounded-full bg-foreground"
+                    style={{ width: 6 + i * 6, height: 6 + i * 6 }}
+                  />
+                </button>
+              ))}
             </div>
             <Button
-              variant={brush ? "default" : "outline"}
+              variant="ghost"
               size="sm"
               className="h-8"
-              aria-pressed={brush !== null}
-              onClick={() => {
-                setBrush((b) => (b ? null : DEFAULT_BRUSH));
-                setConfirmClear(false);
-              }}
+              disabled={!canUndo}
+              title="Undo (Ctrl+Z)"
+              onClick={undoLast}
             >
-              <Paintbrush />
-              {brush ? "Done painting" : "Paint terrain"}
+              <Undo2 />
+              Undo
             </Button>
-            {brush && (
-              <>
-                <div className="flex items-center gap-1" role="radiogroup" aria-label="Colour">
-                  {TERRAIN_BG.map((bg, i) => (
-                    <button
-                      key={bg}
-                      type="button"
-                      role="radio"
-                      aria-checked={brush.color === i}
-                      aria-label={`Colour ${i + 1}`}
-                      onClick={() => setBrush({ ...brush, color: i })}
-                      className={cn(
-                        "size-6 rounded-full border-2",
-                        bg,
-                        brush.color === i ? "border-foreground" : "border-transparent",
-                      )}
-                    />
-                  ))}
-                </div>
-                <div className="flex items-center gap-1" role="radiogroup" aria-label="Brush size">
-                  {TERRAIN_WIDTHS.map((w, i) => (
-                    <button
-                      key={w}
-                      type="button"
-                      role="radio"
-                      aria-checked={brush.width === w}
-                      aria-label={["Small brush", "Medium brush", "Large brush"][i]}
-                      onClick={() => setBrush({ ...brush, width: w })}
-                      className={cn(
-                        "flex size-8 items-center justify-center rounded-sm border",
-                        brush.width === w ? "border-ring bg-accent" : "border-transparent",
-                      )}
-                    >
-                      <span
-                        className="rounded-full bg-foreground"
-                        style={{ width: 6 + i * 6, height: 6 + i * 6 }}
-                      />
-                    </button>
-                  ))}
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8"
-                  disabled={!lastStroke || pending.length > 0 || undoStroke.isPending}
-                  onClick={() => lastStroke && undoStroke.mutate(lastStroke.id)}
-                >
-                  <Undo2 />
-                  Undo
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8"
-                  disabled={terrain.length === 0 || pending.length > 0 || wipe.isPending}
-                  onClick={() => (confirmClear ? wipe.mutate() : setConfirmClear(true))}
-                >
-                  {confirmClear ? "Really clear all?" : "Clear"}
-                </Button>
-              </>
-            )}
-          </div>
-
-          <div
-            ref={viewportRef}
-            data-testid="world-viewport"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerEnd}
-            onPointerCancel={onPointerEnd}
-            className={cn(
-              "relative h-[calc(100vh-15rem)] min-h-[26rem] touch-none overflow-hidden rounded-md border border-border bg-card/40 select-none",
-              brush ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
-            )}
-          >
-            <div
-              ref={contentRef}
-              className="absolute top-0 left-0 origin-top-left"
-              style={{
-                width: WORLD_WIDTH,
-                minHeight: 900,
-                transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
-              }}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8"
+              disabled={terrain.length === 0 || pending.length > 0 || wipe.isPending}
+              onClick={() => (confirmClear ? wipe.mutate() : setConfirmClear(true))}
             >
-              <svg
-                data-testid="terrain"
-                className="pointer-events-none absolute inset-0 size-full overflow-visible opacity-45 blur-[3px]"
-                aria-hidden="true"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                {terrain.map((s) => (
-                  <path
-                    key={s.id}
-                    d={strokePath(s.points)}
-                    strokeWidth={s.width}
-                    className={pick(TERRAIN_STROKE, s.color, "stroke-terrain-0")}
-                  />
-                ))}
-                {pending.map((s) => (
-                  <path
-                    key={`pending-${s.key}`}
-                    d={strokePath(s.points)}
-                    strokeWidth={s.width}
-                    className={pick(TERRAIN_STROKE, s.color, "stroke-terrain-0")}
-                  />
-                ))}
-                {draft && brush && (
-                  <path
-                    d={strokePath(encodeStroke(draft))}
-                    strokeWidth={brush.width}
-                    className={pick(TERRAIN_STROKE, brush.color, "stroke-terrain-0")}
-                  />
-                )}
-              </svg>
-              <svg
-                className="pointer-events-none absolute inset-0 size-full overflow-visible"
-                aria-hidden="true"
-              >
-                {lines.map((l) => (
-                  <line
-                    key={l.id}
-                    x1={l.x1}
-                    y1={l.y1}
-                    x2={l.x2}
-                    y2={l.y2}
-                    className="stroke-foreground/35"
-                    strokeWidth="1"
-                  />
-                ))}
-              </svg>
-              <div
-                className={cn(
-                  "relative flex flex-wrap items-start justify-center gap-x-10 gap-y-12 p-16",
-                  brush && "pointer-events-none",
-                )}
-              >
-                {goals.map((g) => (
-                  <Cluster
-                    key={`goal-${g.id}`}
-                    dropKey={`goal:${g.id}`}
-                    active={dropId === `goal:${g.id}`}
-                    label={g.title}
-                    icon={g.icon}
-                    tone="border border-dashed border-input bg-background/40"
-                    people={g.person_ids.flatMap((id) => {
-                      const p = personById.get(id);
-                      return p ? [p] : [];
-                    })}
-                    {...blobProps}
-                  />
-                ))}
-                {groups.map((g) => (
-                  <Cluster
-                    key={g.id}
-                    dropKey={`group:${g.id}`}
-                    active={dropId === `group:${g.id}`}
-                    label={g.name}
-                    tone={pick(NOTE_BG_SOFT, g.color, "bg-secondary/60")}
-                    people={people.filter((p) => p.group_id === g.id)}
-                    register={register}
-                    {...blobProps}
-                  />
-                ))}
+              {confirmClear ? "Really clear all?" : "Clear"}
+            </Button>
+          </>
+        )}
+      </div>
+
+      <div
+        ref={viewportRef}
+        data-testid="world-viewport"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        className={cn(
+          "absolute inset-0 touch-none overflow-hidden select-none",
+          brush ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
+        )}
+      >
+        <div
+          ref={contentRef}
+          className="absolute top-0 left-0 origin-top-left"
+          style={{
+            width: WORLD_WIDTH,
+            height: 900,
+            transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
+          }}
+        >
+          {/* Not drawn at all when there is no paint, so nothing of it can linger after a clear. */}
+          {painted && (
+            <svg
+              key={terrain.length === 0 ? "fresh" : "painted"}
+              data-testid="terrain"
+              className="pointer-events-none absolute inset-0 size-full overflow-visible opacity-45 blur-[3px]"
+              aria-hidden="true"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              {terrain.map((s) => (
+                <path
+                  key={s.id}
+                  d={strokePath(s.points)}
+                  strokeWidth={s.width}
+                  className={pick(TERRAIN_STROKE, s.color, "stroke-terrain-0")}
+                />
+              ))}
+              {pending.map((s) => (
+                <path
+                  key={`pending-${s.key}`}
+                  d={strokePath(s.points)}
+                  strokeWidth={s.width}
+                  className={pick(TERRAIN_STROKE, s.color, "stroke-terrain-0")}
+                />
+              ))}
+              {draft && brush && (
+                <path
+                  d={strokePath(encodeStroke(draft))}
+                  strokeWidth={brush.width}
+                  className={pick(TERRAIN_STROKE, brush.color, "stroke-terrain-0")}
+                />
+              )}
+            </svg>
+          )}
+          <svg
+            className="pointer-events-none absolute inset-0 size-full overflow-visible"
+            aria-hidden="true"
+          >
+            {lines.map((l) => (
+              <line
+                key={l.id}
+                x1={l.x1}
+                y1={l.y1}
+                x2={l.x2}
+                y2={l.y2}
+                className="stroke-foreground/35"
+                strokeWidth="1"
+              />
+            ))}
+          </svg>
+          <div className={cn(brush && "pointer-events-none")}>
+            {clusters.map((c) => {
+              const at = placed.get(c.key);
+              if (!at) return null;
+              return (
                 <Cluster
-                  dropKey="group:"
-                  active={dropId === "group:"}
-                  label={ORBIT_NAME}
-                  tone="bg-secondary/60"
-                  people={loose}
+                  key={c.key}
+                  dropKey={c.key}
+                  active={dropId === c.key}
+                  label={c.label}
+                  span={c.span}
+                  {...(c.icon ? { icon: c.icon } : {})}
+                  tone={c.tone}
+                  people={c.members}
+                  x={at.x}
+                  y={at.y}
+                  onMove={(x, y) => moveCluster.mutate({ key: c.key, x, y })}
                   register={register}
                   {...blobProps}
                 />
-              </div>
-            </div>
+              );
+            })}
           </div>
-        </>
-      )}
-
-      <PersonSheet
-        person={open}
-        people={people}
-        groups={groups}
-        goals={goals}
-        connections={connections}
-        onClose={() => setOpenId(null)}
-      />
-    </>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -675,7 +756,7 @@ interface BlobHandlers {
   onTap: (p: Person) => void;
   onHold: (p: Person) => void;
   onDragOver: (x: number, y: number, dragged: HTMLElement) => void;
-  onDrop: (p: Person, x: number, y: number, dragged: HTMLElement) => void;
+  onDrop: (p: Person, x: number, y: number, dragged: HTMLElement, from: string) => void;
 }
 
 interface ClusterProps extends BlobHandlers {
@@ -683,30 +764,100 @@ interface ClusterProps extends BlobHandlers {
   dropKey: string;
   active: boolean;
   label: string;
+  /** A project's timeline, shown above its name. */
+  span: string;
   icon?: string;
   tone: string;
   people: Person[];
-  register?: (id: string) => (el: HTMLElement | null) => void;
+  /** Top-left of the circle's box, in world units. */
+  x: number;
+  y: number;
+  onMove: (x: number, y: number) => void;
+  register: (id: string) => (el: HTMLElement) => () => void;
 }
 
 function Cluster({
   dropKey,
   active,
   label,
+  span,
   icon,
   tone,
   people,
+  x,
+  y,
+  onMove,
   register,
   blobColor,
   ...handlers
 }: ClusterProps) {
   const { size, points } = clusterLayout(people.length, Boolean(icon));
+  const box = useRef<HTMLElement>(null);
+  const start = useRef<Point | null>(null);
+  const moved = useRef(false);
+  const settle = () => {
+    const el = box.current;
+    if (!el) return;
+    el.style.transform = "";
+    el.style.zIndex = "";
+  };
+  // The drag offset is dropped only once the new place has been rendered, so nothing jumps.
+  useLayoutEffect(settle, [x, y]);
+
   return (
-    <section aria-label={label} className="flex flex-col items-center gap-1.5">
-      <h2 className="max-w-48 truncate font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
-        {label}
-      </h2>
-      <div data-drop={dropKey} className="relative shrink-0" style={{ width: size, height: size }}>
+    <section
+      ref={box}
+      aria-label={label}
+      className="absolute cursor-move touch-none"
+      style={{ left: x, top: y, width: size }}
+      onPointerDown={(e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        // The circle takes the press, so the world behind it does not pan.
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, y: e.clientY };
+        moved.current = false;
+      }}
+      onPointerMove={(e) => {
+        const from = start.current;
+        if (!from) return;
+        const dx = e.clientX - from.x;
+        const dy = e.clientY - from.y;
+        if (!moved.current && Math.hypot(dx, dy) < DRAG_START_PX) return;
+        moved.current = true;
+        const zoom = handlers.getZoom();
+        e.currentTarget.style.transform = `translate(${dx / zoom}px, ${dy / zoom}px)`;
+        e.currentTarget.style.zIndex = "10";
+      }}
+      onPointerUp={(e) => {
+        const from = start.current;
+        start.current = null;
+        if (!from || !moved.current) return;
+        const zoom = handlers.getZoom();
+        const nx = Math.round(x + (e.clientX - from.x) / zoom);
+        const ny = Math.round(y + (e.clientY - from.y) / zoom);
+        if (nx === x && ny === y) settle();
+        else onMove(nx, ny);
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        settle();
+      }}
+    >
+      <div
+        className="flex flex-col items-center justify-end pb-1.5 text-center"
+        style={{ height: CLUSTER_LABEL }}
+      >
+        {span && (
+          <p className="max-w-full truncate font-mono text-[10px] leading-4 whitespace-nowrap text-muted-foreground">
+            {span}
+          </p>
+        )}
+        <h2 className="max-w-full truncate font-mono text-[11px] leading-4 uppercase tracking-wide whitespace-nowrap text-muted-foreground">
+          {label}
+        </h2>
+      </div>
+      <div data-drop={dropKey} className="relative" style={{ width: size, height: size }}>
         <div
           className={cn(
             "absolute inset-0 rounded-full transition-shadow",
@@ -733,7 +884,8 @@ function Cluster({
               x={at.x}
               y={at.y}
               color={blobColor(p)}
-              {...(register ? { blobRef: register(p.id) } : {})}
+              from={dropKey}
+              blobRef={register(p.id)}
               {...handlers}
             />
           );
@@ -753,7 +905,9 @@ interface BlobProps extends Omit<BlobHandlers, "blobColor"> {
   x: number;
   y: number;
   color: string;
-  blobRef?: (el: HTMLElement | null) => void;
+  /** The circle this blob sits in. */
+  from: string;
+  blobRef: (el: HTMLElement) => () => void;
 }
 
 function Blob({
@@ -762,6 +916,7 @@ function Blob({
   x,
   y,
   color,
+  from,
   blobRef,
   getZoom,
   onTap,
@@ -802,7 +957,11 @@ function Blob({
     <div
       ref={(el) => {
         wrap.current = el;
-        blobRef?.(el);
+        const forget = el ? blobRef(el) : undefined;
+        return () => {
+          wrap.current = null;
+          forget?.();
+        };
       }}
       className="absolute size-0"
       style={{ left: x, top: y }}
@@ -819,7 +978,7 @@ function Blob({
         <button
           type="button"
           aria-label={`${name}, size ${person.size}`}
-          title={`${name} — tap to grow, hold to see who they know, drag into a project`}
+          title={name}
           onPointerDown={(e) => {
             if (e.pointerType === "mouse" && e.button !== 0) return;
             // The blob takes the press, so the world behind it does not pan.
@@ -856,7 +1015,7 @@ function Blob({
             if (!wasDragging || !el) return;
             consumed.current = true;
             settle();
-            onDrop(person, e.clientX, e.clientY, el);
+            onDrop(person, e.clientX, e.clientY, el, from);
           }}
           onPointerCancel={() => {
             cancel();
@@ -896,184 +1055,5 @@ function Blob({
         </span>
       </div>
     </div>
-  );
-}
-
-const NO_GROUP = "none";
-
-function PersonSheet({
-  person,
-  people,
-  groups,
-  goals,
-  connections,
-  onClose,
-}: {
-  person: Person | undefined;
-  people: Person[];
-  groups: Group[];
-  goals: Goal[];
-  connections: Connection[];
-  onClose: () => void;
-}) {
-  const queryClient = useQueryClient();
-  const redact = useRedact();
-  const openPerson = useOpenPerson();
-  const [pickKey, setPickKey] = useState(0);
-
-  const onError = (e: unknown) => toast.error(e instanceof Error ? e.message : "That didn't save");
-  const move = useMutation({
-    mutationFn: (v: { id: string; groupId: string | null }) =>
-      setPersonGroup(supabase, v.id, v.groupId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["people"] }),
-    onError,
-  });
-  const leaveGoal = useMutation({
-    mutationFn: (v: { goalId: string; personId: string }) =>
-      removeGoalPerson(supabase, v.goalId, v.personId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["goals"] }),
-    onError,
-  });
-  const link = useMutation({
-    mutationFn: (v: { a: string; b: string }) => addConnection(supabase, v.a, v.b),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["connections"] }),
-    onError,
-  });
-  const unlink = useMutation({
-    mutationFn: (id: string) => removeConnection(supabase, id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["connections"] }),
-    onError,
-  });
-
-  const knows = person
-    ? connections.flatMap((c) => {
-        const otherId = c.a === person.id ? c.b : c.b === person.id ? c.a : null;
-        const other = otherId ? people.find((p) => p.id === otherId) : undefined;
-        return other ? [{ connectionId: c.id, other }] : [];
-      })
-    : [];
-  const knownIds = new Set(knows.map((k) => k.other.id));
-  const candidates = person ? people.filter((p) => p.id !== person.id && !knownIds.has(p.id)) : [];
-  const name = person ? redact.name(person.id, person.name) : "";
-  const projects = person ? goals.filter((g) => g.person_ids.includes(person.id)) : [];
-
-  return (
-    <Dialog open={Boolean(person)} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        {person && (
-          <div className="grid gap-4">
-            <DialogHeader>
-              <DialogTitle className="font-display text-2xl">{name}</DialogTitle>
-              <DialogDescription>
-                {person.city ? `${redact.text(person.city)} · ` : ""}size {person.size} ·{" "}
-                <button
-                  type="button"
-                  className="cursor-pointer underline underline-offset-2"
-                  onClick={() => {
-                    onClose();
-                    openPerson(person.id);
-                  }}
-                >
-                  Open notes
-                </button>
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="grid gap-1.5">
-              <span id="sheet-group-label" className="text-sm font-medium">
-                Ecosystem
-              </span>
-              <Select
-                value={person.group_id ?? NO_GROUP}
-                onValueChange={(v) =>
-                  move.mutate({ id: person.id, groupId: v === NO_GROUP ? null : v })
-                }
-              >
-                <SelectTrigger aria-labelledby="sheet-group-label" className="bg-card">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_GROUP}>{ORBIT_NAME}</SelectItem>
-                  {groups.map((g) => (
-                    <SelectItem key={g.id} value={g.id}>
-                      {g.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {projects.length > 0 && (
-              <div className="grid gap-1.5">
-                <h3 className="text-sm font-medium">Projects</h3>
-                <ul className="grid gap-0.5">
-                  {projects.map((g) => (
-                    <li key={g.id} className="flex items-center gap-2 text-sm">
-                      <span className="min-w-0 flex-1 truncate">
-                        {g.icon} {g.title}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Take ${name} off ${g.title}`}
-                        onClick={() => leaveGoal.mutate({ goalId: g.id, personId: person.id })}
-                        className="rounded-sm p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <div className="grid gap-1.5">
-              <h3 className="text-sm font-medium">People they may know</h3>
-              {knows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nobody logged yet.</p>
-              ) : (
-                <ul className="grid gap-0.5">
-                  {knows.map((k) => {
-                    const other = redact.name(k.other.id, k.other.name);
-                    return (
-                      <li key={k.connectionId} className="flex items-center gap-2 text-sm">
-                        <span className="min-w-0 flex-1 truncate">{other}</span>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${other}`}
-                          onClick={() => unlink.mutate(k.connectionId)}
-                          className="rounded-sm p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {candidates.length > 0 && (
-                <Select
-                  key={pickKey}
-                  onValueChange={(v) => {
-                    link.mutate({ a: person.id, b: v });
-                    setPickKey((k) => k + 1);
-                  }}
-                >
-                  <SelectTrigger aria-label="Log someone they know" className="bg-card">
-                    <SelectValue placeholder="Log someone they know…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {candidates.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {redact.name(p.id, p.name)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }
