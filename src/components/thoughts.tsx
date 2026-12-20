@@ -35,15 +35,22 @@ export function PersonThoughts({ id }: { id: string }) {
   };
   const mine = thoughts.filter((t) => t.person_id === id);
   return (
-    <section aria-label="Thoughts for next conversation" className="mt-6 border-y border-border py-4">
-      <h3 className="mb-2 text-xs font-medium text-muted-foreground">Thoughts for next conversation</h3>
+    <section
+      aria-label="Thoughts for next conversation"
+      className="mt-6 border-y border-border py-4"
+    >
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">
+        Thoughts for next conversation
+      </h3>
       {isPending && <p className="text-xs text-muted-foreground">Loading thoughts…</p>}
       {error && <p className="text-xs text-danger">{error.message}</p>}
       {mine.length > 0 && (
         <ul className="mb-2 grid gap-2">
           {mine.map((t) => (
             <li key={t.id} className="flex items-start gap-3 text-sm">
-              <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{redact.text(t.body)}</p>
+              <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+                {redact.text(t.body)}
+              </p>
               {!redact.on && (
                 <button
                   type="button"

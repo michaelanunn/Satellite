@@ -100,12 +100,15 @@ function GoalsPage() {
     mutationKey: ["goal-visibility"],
     scope: { id: "goal-visibility" },
     mutationFn: (hidden_goals: string[]) => saveSettings(supabase, { hidden_goals }),
-    onMutate: (hidden_goals) => queryClient.setQueryData(settingsQuery().queryKey, (old) =>
-      old ? { ...old, hidden_goals } : old),
+    onMutate: (hidden_goals) =>
+      queryClient.setQueryData(settingsQuery().queryKey, (old) =>
+        old ? { ...old, hidden_goals } : old,
+      ),
     // Do not refetch an older selection over a newer optimistic one in the queue.
-    onSettled: () => queryClient.isMutating({ mutationKey: ["goal-visibility"] }) === 1
-      ? queryClient.invalidateQueries({ queryKey: ["settings"] })
-      : undefined,
+    onSettled: () =>
+      queryClient.isMutating({ mutationKey: ["goal-visibility"] }) === 1
+        ? queryClient.invalidateQueries({ queryKey: ["settings"] })
+        : undefined,
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save the filter"),
   });
 
@@ -116,9 +119,16 @@ function GoalsPage() {
           label="Filter goal cards"
           items={goals.map((g) => ({ id: g.id, name: g.title }))}
           hidden={settings.hidden_goals}
-          onChange={(id, show) => visibility.mutate(
-            setHidden(settings.hidden_goals, id, !show, goals.map((g) => g.id)),
-          )}
+          onChange={(id, show) =>
+            visibility.mutate(
+              setHidden(
+                settings.hidden_goals,
+                id,
+                !show,
+                goals.map((g) => g.id),
+              ),
+            )
+          }
         />
         <Button onClick={() => edit("new")}>
           <Plus />
@@ -127,86 +137,88 @@ function GoalsPage() {
       </PageHeader>
 
       {goals.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No goals yet.
-        </p>
+        <p className="text-sm text-muted-foreground">No goals yet.</p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
-          {goals.filter((g) => !settings.hidden_goals.includes(g.id)).map((g) => {
-            const withPeople = g.person_ids.flatMap((id) => {
-              const p = byId.get(id);
-              return p ? [p] : [];
-            });
-            return (
-              // The whole card opens the goal; the title is the same thing for the keyboard.
-              <li
-                key={g.id}
-                onClick={() => edit(g)}
-                className="index-card flex cursor-pointer gap-3 p-4 transition-colors hover:bg-accent/40"
-              >
-                <GoalIcon icon={g.icon} imageUrl={g.image_url} className="size-9 text-3xl" />
-                <div className="min-w-0 flex-1">
-                  <h2 className="font-display text-xl leading-tight break-words">
-                    <button
-                      type="button"
+          {goals
+            .filter((g) => !settings.hidden_goals.includes(g.id))
+            .map((g) => {
+              const withPeople = g.person_ids.flatMap((id) => {
+                const p = byId.get(id);
+                return p ? [p] : [];
+              });
+              return (
+                // The whole card opens the goal; the title is the same thing for the keyboard.
+                <li
+                  key={g.id}
+                  onClick={() => edit(g)}
+                  className="index-card flex cursor-pointer gap-3 p-4 transition-colors hover:bg-accent/40"
+                >
+                  <GoalIcon icon={g.icon} imageUrl={g.image_url} className="size-9 text-3xl" />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-xl leading-tight break-words">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          edit(g);
+                        }}
+                        className="cursor-pointer text-left underline-offset-4 hover:underline"
+                      >
+                        {g.title}
+                      </button>
+                    </h2>
+                    {g.one_liner && (
+                      <p className="mt-1 overflow-x-auto whitespace-nowrap text-sm text-muted-foreground">
+                        {redact.text(g.one_liner)}
+                      </p>
+                    )}
+                    {(g.start_month || g.end_month) && (
+                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                        {formatGoalSpan(g.start_month, g.end_month)}
+                      </p>
+                    )}
+                    {withPeople.length > 0 && (
+                      <p
+                        className="mt-1 text-sm text-muted-foreground"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {" "}
+                        {withPeople.map((p, i) => (
+                          <span key={p.id}>
+                            {i > 0 && ", "}
+                            <PersonName
+                              id={p.id}
+                              name={p.name}
+                              className="text-foreground underline-offset-2 hover:underline"
+                            />
+                          </span>
+                        ))}
+                      </p>
+                    )}
+                    {g.notes && (
+                      <p className="mt-2 line-clamp-3 text-sm whitespace-pre-wrap break-words text-muted-foreground">
+                        {redact.text(g.notes)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-col gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7"
+                      aria-label={`Delete ${g.title}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        edit(g);
+                        remove.mutate(g.id);
                       }}
-                      className="cursor-pointer text-left underline-offset-4 hover:underline"
                     >
-                      {g.title}
-                    </button>
-                  </h2>
-                  {g.one_liner && (
-                    <p className="mt-1 overflow-x-auto whitespace-nowrap text-sm text-muted-foreground">{redact.text(g.one_liner)}</p>
-                  )}
-                  {(g.start_month || g.end_month) && (
-                    <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-                      {formatGoalSpan(g.start_month, g.end_month)}
-                    </p>
-                  )}
-                  {withPeople.length > 0 && (
-                    <p
-                      className="mt-1 text-sm text-muted-foreground"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {" "}
-                      {withPeople.map((p, i) => (
-                        <span key={p.id}>
-                          {i > 0 && ", "}
-                          <PersonName
-                            id={p.id}
-                            name={p.name}
-                            className="text-foreground underline-offset-2 hover:underline"
-                          />
-                        </span>
-                      ))}
-                    </p>
-                  )}
-                  {g.notes && (
-                    <p className="mt-2 line-clamp-3 text-sm whitespace-pre-wrap break-words text-muted-foreground">
-                      {redact.text(g.notes)}
-                    </p>
-                  )}
-                </div>
-                <div className="flex shrink-0 flex-col gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7"
-                    aria-label={`Delete ${g.title}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      remove.mutate(g.id);
-                    }}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
+                      <Trash2 />
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
         </ul>
       )}
 
@@ -321,7 +333,15 @@ function GoalPage({
           if (!person_ids.includes(id)) person_ids.push(id);
         }
       }
-      const input = { title, icon, one_liner: oneLiner, notes, person_ids, start_month: start, end_month: end };
+      const input = {
+        title,
+        icon,
+        one_liner: oneLiner,
+        notes,
+        person_ids,
+        start_month: start,
+        end_month: end,
+      };
       if (goal) await updateGoal(supabase, goal.id, input);
       else await createGoal(supabase, input);
     },
@@ -400,7 +420,9 @@ function GoalPage({
           className="mt-3 w-full border-0 bg-transparent font-display text-4xl tracking-tight outline-hidden placeholder:text-muted-foreground/60"
         />
         <div className="mt-5 grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
-          <label htmlFor="goal-one-liner" className="text-muted-foreground">One liner</label>
+          <label htmlFor="goal-one-liner" className="text-muted-foreground">
+            One liner
+          </label>
           <input
             id="goal-one-liner"
             value={redact.on ? redact.text(oneLiner) : oneLiner}

@@ -36,11 +36,14 @@ export function useAutosave<T>(initial: T, save: (value: T) => Promise<void>) {
     }
   }, []);
 
-  const change = useCallback((value: T) => {
-    latest.current = value;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), 600);
-  }, [flush]);
+  const change = useCallback(
+    (value: T) => {
+      latest.current = value;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush(), 600);
+    },
+    [flush],
+  );
 
   useEffect(() => {
     mounted.current = true;

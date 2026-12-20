@@ -47,7 +47,8 @@ export function AppShell({ email, children }: { email: string; children: ReactNo
   // The location can change before the old page leaves the Outlet. Match the frame to
   // the page actually being rendered, so Goals never flashes in the World's layout.
   const renderedPath = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? pathname });
-  const layout = renderedPath === "/world" ? "bleed" : renderedPath === "/relationships" ? "wide" : "page";
+  const layout =
+    renderedPath === "/world" ? "bleed" : renderedPath === "/relationships" ? "wide" : "page";
 
   const signOut = async () => {
     await queryClient.cancelQueries();

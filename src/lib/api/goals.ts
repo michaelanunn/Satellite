@@ -32,7 +32,9 @@ function clean(input: GoalInput) {
 export async function listGoals(db: Db): Promise<Goal[]> {
   const { data, error } = await db
     .from("goals")
-    .select("id,title,icon,one_liner,notes,start_month,end_month,ring,image_path,goal_people(person_id)")
+    .select(
+      "id,title,icon,one_liner,notes,start_month,end_month,ring,image_path,goal_people(person_id)",
+    )
     .order("created_at")
     .order("id")
     .limit(500);

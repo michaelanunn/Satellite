@@ -7,7 +7,12 @@ import { CardFilter } from "@/components/card-filter";
 import { GroupPage } from "@/components/group-page";
 import { NotesPage } from "@/components/notes-page";
 import { emptyPerson } from "@/components/person-fields";
-import { PersonName, useClosePerson, useCurrentPerson, useOpenPerson } from "@/components/person-panel";
+import {
+  PersonName,
+  useClosePerson,
+  useCurrentPerson,
+  useOpenPerson,
+} from "@/components/person-panel";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
@@ -88,10 +93,16 @@ function RelationshipsPage() {
   const [notesOpen, setNotesOpen] = useState(false);
   // Only names added in this visit are undoable; moving an existing person restores their group.
   useEffect(() => {
-    if (currentPerson) { setDescription(null); setNotesOpen(false); }
+    if (currentPerson) {
+      setDescription(null);
+      setNotesOpen(false);
+    }
   }, [currentPerson]);
-  const openDescription = (id: string) => { closePerson(); setDescription(id); };
-  const addedNames = useRef<({ id: string; created: boolean; before: string | null })[]>([]);
+  const openDescription = (id: string) => {
+    closePerson();
+    setDescription(id);
+  };
+  const addedNames = useRef<{ id: string; created: boolean; before: string | null }[]>([]);
 
   // An old card address lands here with ?person=…: open that page, then tidy the address.
   const linked = search.person;
@@ -146,9 +157,10 @@ function RelationshipsPage() {
       }));
     },
     onError,
-    onSettled: () => queryClient.isMutating({ mutationKey: ["relationship-settings"] }) === 1
-      ? queryClient.invalidateQueries({ queryKey: ["settings"] })
-      : undefined,
+    onSettled: () =>
+      queryClient.isMutating({ mutationKey: ["relationship-settings"] }) === 1
+        ? queryClient.invalidateQueries({ queryKey: ["settings"] })
+        : undefined,
   });
   const removeGroup = useMutation({
     mutationFn: (id: string) => deleteGroup(supabase, id),
@@ -302,62 +314,72 @@ function RelationshipsPage() {
               name: redact.text(groups.find((g) => g.id === key)?.name ?? settings.orbit_name),
             }))}
             hidden={settings.hidden_notes}
-            onChange={(key, show) => saveSetting.mutate({
-              hidden_notes: setHidden(settings.hidden_notes, key, !show, noteKeys),
-            })}
+            onChange={(key, show) =>
+              saveSetting.mutate({
+                hidden_notes: setHidden(settings.hidden_notes, key, !show, noteKeys),
+              })
+            }
           />
           <button
             type="button"
             aria-label="Notes"
             title="Open notes page"
-            onClick={() => { closePerson(); setDescription(null); setNotesOpen(true); }}
+            onClick={() => {
+              closePerson();
+              setDescription(null);
+              setNotesOpen(true);
+            }}
             className="flex h-7 items-center gap-1 rounded-sm px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-          ><NotebookPen className="size-3.5" /> Notes</button>
+          >
+            <NotebookPen className="size-3.5" /> Notes
+          </button>
         </div>
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-start gap-4">
-        {noteKeys.filter((key) => !settings.hidden_notes.includes(key)).map((key, i) => {
-          const g = groups.find((x) => x.id === key);
-          const tilt = i % 2 === 0 ? "-rotate-[0.6deg]" : "rotate-[0.5deg]";
-          return g ? (
-            <Note
-              key={key}
-              noteKey={key}
-              title={g.name}
-              orbitName={settings.orbit_name}
-              group={g}
-              tilt={tilt}
-              people={inGroup(g.id)}
-              busy={addName.isPending}
-              onOpenDescription={() => openDescription(g.id)}
-              onRename={(name) => rename.mutate({ id: g.id, name })}
-              onColor={(color) => recolor.mutate({ id: g.id, color })}
-              onDelete={() => removeGroup.mutate(g.id)}
-              onAdd={(name) => addName.mutate({ name, groupId: g.id })}
-              onRemove={(p) => move.mutate({ personId: p.id, groupId: null })}
-              onDropPerson={dropOn(g.id)}
-              onDropNote={reorder(key)}
-            />
-          ) : (
-            <Note
-              key={key}
-              noteKey={key}
-              title={settings.orbit_name}
-              orbitName={settings.orbit_name}
-              group={null}
-              tilt={tilt}
-              people={loose}
-              busy={addName.isPending}
-              onOpenDescription={() => openDescription(ORBIT_KEY)}
-              onRename={(name) => saveSetting.mutate({ orbit_name: name })}
-              onAdd={(name) => addName.mutate({ name, groupId: null })}
-              onRemove={(p) => removePerson.mutate(p)}
-              onDropPerson={dropOn(null)}
-              onDropNote={reorder(key)}
-            />
-          );
-        })}
+        {noteKeys
+          .filter((key) => !settings.hidden_notes.includes(key))
+          .map((key, i) => {
+            const g = groups.find((x) => x.id === key);
+            const tilt = i % 2 === 0 ? "-rotate-[0.6deg]" : "rotate-[0.5deg]";
+            return g ? (
+              <Note
+                key={key}
+                noteKey={key}
+                title={g.name}
+                orbitName={settings.orbit_name}
+                group={g}
+                tilt={tilt}
+                people={inGroup(g.id)}
+                busy={addName.isPending}
+                onOpenDescription={() => openDescription(g.id)}
+                onRename={(name) => rename.mutate({ id: g.id, name })}
+                onColor={(color) => recolor.mutate({ id: g.id, color })}
+                onDelete={() => removeGroup.mutate(g.id)}
+                onAdd={(name) => addName.mutate({ name, groupId: g.id })}
+                onRemove={(p) => move.mutate({ personId: p.id, groupId: null })}
+                onDropPerson={dropOn(g.id)}
+                onDropNote={reorder(key)}
+              />
+            ) : (
+              <Note
+                key={key}
+                noteKey={key}
+                title={settings.orbit_name}
+                orbitName={settings.orbit_name}
+                group={null}
+                tilt={tilt}
+                people={loose}
+                busy={addName.isPending}
+                onOpenDescription={() => openDescription(ORBIT_KEY)}
+                onRename={(name) => saveSetting.mutate({ orbit_name: name })}
+                onAdd={(name) => addName.mutate({ name, groupId: null })}
+                onRemove={(p) => removePerson.mutate(p)}
+                onDropPerson={dropOn(null)}
+                onDropNote={reorder(key)}
+              />
+            );
+          })}
         <form onSubmit={onNewGroup} className="rounded-sm border border-dashed border-input p-2.5">
           <label
             htmlFor="new-group"
@@ -375,12 +397,16 @@ function RelationshipsPage() {
         </form>
       </div>
       <GroupPage
-        target={description === null ? null : description === ORBIT_KEY
-          ? { id: null, name: settings.orbit_name, description: settings.orbit_description }
-          : (() => {
-              const g = groups.find((x) => x.id === description);
-              return g ? { id: g.id, name: g.name, description: g.description } : null;
-            })()}
+        target={
+          description === null
+            ? null
+            : description === ORBIT_KEY
+              ? { id: null, name: settings.orbit_name, description: settings.orbit_description }
+              : (() => {
+                  const g = groups.find((x) => x.id === description);
+                  return g ? { id: g.id, name: g.name, description: g.description } : null;
+                })()
+        }
         onClose={() => setDescription(null)}
       />
       <NotesPage open={notesOpen} onClose={() => setNotesOpen(false)} />
@@ -494,11 +520,17 @@ function Note({
             key={title}
             aria-label="Group name"
             title="Hold to open the description"
-            onPointerDown={() => { hold.current = setTimeout(onOpenDescription, 500); }}
+            onPointerDown={() => {
+              hold.current = setTimeout(onOpenDescription, 500);
+            }}
             onPointerUp={cancelHold}
             onPointerCancel={cancelHold}
             onPointerLeave={cancelHold}
-            onContextMenu={(e) => { e.preventDefault(); cancelHold(); onOpenDescription(); }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              cancelHold();
+              onOpenDescription();
+            }}
             defaultValue={title}
             maxLength={80}
             onBlur={(e) => {
@@ -507,8 +539,10 @@ function Note({
               else e.target.value = title;
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && e.altKey) { e.preventDefault(); onOpenDescription(); }
-              else if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Enter" && e.altKey) {
+                e.preventDefault();
+                onOpenDescription();
+              } else if (e.key === "Enter") e.currentTarget.blur();
             }}
             className="min-w-0 flex-1 border-0 bg-transparent text-sm font-semibold outline-hidden focus-visible:underline"
           />

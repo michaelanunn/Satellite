@@ -24,8 +24,12 @@ const OpenPersonContext = createContext<(id: string) => void>(() => {});
 const ClosePersonContext = createContext<() => void>(() => {});
 const CurrentPersonContext = createContext<string | null>(null);
 
-export function useClosePerson() { return useContext(ClosePersonContext); }
-export function useCurrentPerson() { return useContext(CurrentPersonContext); }
+export function useClosePerson() {
+  return useContext(ClosePersonContext);
+}
+export function useCurrentPerson() {
+  return useContext(CurrentPersonContext);
+}
 
 /** Opens a person's page: a panel over the right half of the screen with their notes. */
 export function useOpenPerson() {
@@ -45,17 +49,17 @@ export function PersonPanelProvider({ children }: { children: ReactNode }) {
   return (
     <OpenPersonContext.Provider value={setId}>
       <ClosePersonContext.Provider value={() => setId(null)}>
-      <CurrentPersonContext.Provider value={id}>
-      {children}
-      {/* In the World a click anywhere else puts the page away; elsewhere it stays for the next name. */}
-      <SidePage
-        open={id !== null}
-        onClose={() => setId(null)}
-        closeOnOutside={pathname === "/world"}
-      >
-        {id && <PanelBody key={id} id={id} />}
-      </SidePage>
-      </CurrentPersonContext.Provider>
+        <CurrentPersonContext.Provider value={id}>
+          {children}
+          {/* In the World a click anywhere else puts the page away; elsewhere it stays for the next name. */}
+          <SidePage
+            open={id !== null}
+            onClose={() => setId(null)}
+            closeOnOutside={pathname === "/world"}
+          >
+            {id && <PanelBody key={id} id={id} />}
+          </SidePage>
+        </CurrentPersonContext.Provider>
       </ClosePersonContext.Provider>
     </OpenPersonContext.Provider>
   );

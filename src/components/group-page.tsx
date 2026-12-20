@@ -23,7 +23,9 @@ export function GroupPage({
   );
 }
 
-function Description({ target }: {
+function Description({
+  target,
+}: {
   target: { id: string | null; name: string; description: string };
 }) {
   const queryClient = useQueryClient();
@@ -36,7 +38,9 @@ function Description({ target }: {
   });
   return (
     <div className="flex min-h-full flex-col px-8 py-12 sm:px-14">
-      <SheetTitle className="font-display text-4xl tracking-tight">{redact.text(target.name)}</SheetTitle>
+      <SheetTitle className="font-display text-4xl tracking-tight">
+        {redact.text(target.name)}
+      </SheetTitle>
       {redact.on ? (
         <p className="mt-6 text-sm text-muted-foreground">Description is hidden in Private view.</p>
       ) : (

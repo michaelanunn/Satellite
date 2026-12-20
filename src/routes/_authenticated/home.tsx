@@ -18,18 +18,25 @@ export const Route = createFileRoute("/_authenticated/home")({
   head: () => ({
     meta: [
       { title: "Home — Satellite" },
-      { name: "description", content: "Unfinished conversations, someone to think of, and your quotes." },
+      {
+        name: "description",
+        content: "Unfinished conversations, someone to think of, and your quotes.",
+      },
       { property: "og:title", content: "Home — Satellite" },
-      { property: "og:description", content: "Unfinished conversations and the principles you keep in view." },
+      {
+        property: "og:description",
+        content: "Unfinished conversations and the principles you keep in view.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  loader: ({ context }) => Promise.all([
-    context.queryClient.ensureQueryData(allPeopleQuery()),
-    context.queryClient.ensureQueryData(thoughtsQuery()),
-    context.queryClient.ensureQueryData(quotesQuery()),
-  ]),
+  loader: ({ context }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(allPeopleQuery()),
+      context.queryClient.ensureQueryData(thoughtsQuery()),
+      context.queryClient.ensureQueryData(quotesQuery()),
+    ]),
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
   component: HomePage,
@@ -53,7 +60,9 @@ function HomePage() {
       <h1 className="sr-only">Home</h1>
       {today && (
         <section aria-label="Person of the day" className="index-card mb-8 px-5 py-4">
-          <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">Person of the day</h2>
+          <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">
+            Person of the day
+          </h2>
           <PersonName
             id={today.id}
             name={today.name}
@@ -64,26 +73,42 @@ function HomePage() {
       <section aria-label="Intentional thought tracker" className="mb-10">
         <h2 className="mb-3 text-xs font-medium text-muted-foreground">Thoughts for…</h2>
         {loops.length === 0 ? (
-          <p className="text-sm text-muted-foreground/70">No unfinished conversations. Keep a thought on someone's page for next time.</p>
+          <p className="text-sm text-muted-foreground/70">
+            No unfinished conversations. Keep a thought on someone's page for next time.
+          </p>
         ) : (
           <ul className="grid gap-2">
             {loops.map(({ person, thoughts: waiting }) => (
               <li key={person.id} className="flex items-center gap-2 text-sm">
                 <span aria-hidden="true" className="size-1 rounded-full bg-primary" />
-                <PersonName id={person.id} name={person.name} className="underline-offset-4 hover:underline" />
-                <span className="font-mono text-[11px] text-muted-foreground">{waiting.length}</span>
+                <PersonName
+                  id={person.id}
+                  name={person.name}
+                  className="underline-offset-4 hover:underline"
+                />
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {waiting.length}
+                </span>
               </li>
             ))}
           </ul>
         )}
       </section>
-      <div className="mb-7 flex justify-end"><AddQuote /></div>
+      <div className="mb-7 flex justify-end">
+        <AddQuote />
+      </div>
       <ul className="grid gap-10 sm:gap-14">
         {quotes.map((q) => (
           <li key={q.id} className="relative pr-5">
             <figure className="border-l-2 border-border pl-5">
-              <blockquote className="font-display text-2xl leading-snug tracking-tight text-balance sm:text-3xl">{q.body}</blockquote>
-              {q.author && <figcaption className="mt-3 font-mono text-xs uppercase tracking-wide text-muted-foreground">— {q.author}</figcaption>}
+              <blockquote className="font-display text-2xl leading-snug tracking-tight text-balance sm:text-3xl">
+                {q.body}
+              </blockquote>
+              {q.author && (
+                <figcaption className="mt-3 font-mono text-xs uppercase tracking-wide text-muted-foreground">
+                  — {q.author}
+                </figcaption>
+              )}
             </figure>
             <button
               type="button"
@@ -92,7 +117,9 @@ function HomePage() {
               disabled={remove.isPending}
               onClick={() => remove.mutate(q.id)}
               className="absolute top-0 right-0 rounded-sm p-1 text-muted-foreground/40 hover:bg-accent hover:text-foreground"
-            ><X className="size-3" /></button>
+            >
+              <X className="size-3" />
+            </button>
           </li>
         ))}
       </ul>
@@ -122,7 +149,10 @@ function AddQuote() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="flex items-center gap-1 rounded-sm px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+        <button
+          type="button"
+          className="flex items-center gap-1 rounded-sm px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
           <Plus className="size-3.5" /> Add quote
         </button>
       </PopoverTrigger>
@@ -146,7 +176,9 @@ function AddQuote() {
             className="w-full bg-transparent text-sm outline-hidden placeholder:text-muted-foreground/60"
           />
           <div className="flex justify-end">
-            <Button size="sm" type="submit" disabled={!body.trim() || add.isPending}>{add.isPending ? "Adding…" : "Add quote"}</Button>
+            <Button size="sm" type="submit" disabled={!body.trim() || add.isPending}>
+              {add.isPending ? "Adding…" : "Add quote"}
+            </Button>
           </div>
         </form>
       </PopoverContent>

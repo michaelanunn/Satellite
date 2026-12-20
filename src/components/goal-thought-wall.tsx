@@ -26,16 +26,18 @@ export function GoalThoughtWall() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["goal-thoughts"] });
   const onError = (e: unknown) => toast.error(e instanceof Error ? e.message : "That didn't save");
   const add = useMutation({
-    mutationFn: () => createGoalThought(
-      supabase,
-      notes.length % 6,
-      Math.max(-1, ...notes.map((n) => n.position)) + 1,
-    ),
+    mutationFn: () =>
+      createGoalThought(
+        supabase,
+        notes.length % 6,
+        Math.max(-1, ...notes.map((n) => n.position)) + 1,
+      ),
     onSuccess: refresh,
     onError,
   });
   const move = useMutation({
-    mutationFn: (v: { id: string; position: number }) => moveGoalThought(supabase, v.id, v.position),
+    mutationFn: (v: { id: string; position: number }) =>
+      moveGoalThought(supabase, v.id, v.position),
     onSuccess: refresh,
     onError,
   });
@@ -80,7 +82,11 @@ export function GoalThoughtWall() {
   );
 }
 
-function ThoughtNote({ note, i, onDelete }: {
+function ThoughtNote({
+  note,
+  i,
+  onDelete,
+}: {
   note: GoalThought;
   i: number;
   onDelete: () => void;
@@ -93,12 +99,14 @@ function ThoughtNote({ note, i, onDelete }: {
     await queryClient.invalidateQueries({ queryKey: ["goal-thoughts"] });
   });
   return (
-    <article className={cn(
-      "sticky-note min-h-40 p-3",
-      pick(NOTE_BG, note.color, "bg-secondary"),
-      noteInk(note.color),
-      i % 2 === 0 ? "-rotate-[0.6deg]" : "rotate-[0.5deg]",
-    )}>
+    <article
+      className={cn(
+        "sticky-note min-h-40 p-3",
+        pick(NOTE_BG, note.color, "bg-secondary"),
+        noteInk(note.color),
+        i % 2 === 0 ? "-rotate-[0.6deg]" : "rotate-[0.5deg]",
+      )}
+    >
       <div className="mb-2 flex justify-between">
         <span
           role="img"

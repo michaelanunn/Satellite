@@ -1,18 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { msUntilTomorrow, openLoops, positionAfterDrop, setHidden, type Thought } from "@/lib/core/home";
+import {
+  msUntilTomorrow,
+  openLoops,
+  positionAfterDrop,
+  setHidden,
+  type Thought,
+} from "@/lib/core/home";
 
 const thought = (id: string, person_id: string, created_at: string): Thought => ({
-  id, person_id, created_at, body: "Something to say next time",
+  id,
+  person_id,
+  created_at,
+  body: "Something to say next time",
 });
 
 describe("unfinished conversations", () => {
   it("lists each person only once, with all of their waiting thoughts", () => {
     const people = [{ id: "ana" }, { id: "carl" }];
-    const loops = openLoops([
-      thought("new", "ana", "2026-12-20"),
-      thought("old", "carl", "2026-12-18"),
-      thought("next", "carl", "2026-12-19"),
-    ], people);
+    const loops = openLoops(
+      [
+        thought("new", "ana", "2026-12-20"),
+        thought("old", "carl", "2026-12-18"),
+        thought("next", "carl", "2026-12-19"),
+      ],
+      people,
+    );
     expect(loops.map((l) => l.person.id)).toEqual(["carl", "ana"]);
     expect(loops[0]?.thoughts.map((t) => t.id)).toEqual(["old", "next"]);
   });
@@ -20,7 +32,12 @@ describe("unfinished conversations", () => {
     const people = [{ id: "ana" }];
     const waiting = [thought("say", "ana", "2026-12-20")];
     expect(openLoops(waiting, people)).toHaveLength(1);
-    expect(openLoops(waiting.filter((t) => t.id !== "say"), people)).toEqual([]);
+    expect(
+      openLoops(
+        waiting.filter((t) => t.id !== "say"),
+        people,
+      ),
+    ).toEqual([]);
   });
   it("does not show a deleted person", () => {
     expect(openLoops([thought("say", "gone", "2026-12-20")], [{ id: "ana" }])).toEqual([]);
@@ -41,11 +58,16 @@ describe("card visibility", () => {
 });
 
 describe("goal thought wall", () => {
-  const notes = [{ id: "a", position: 0 }, { id: "b", position: 1 }, { id: "c", position: 2 }];
+  const notes = [
+    { id: "a", position: 0 },
+    { id: "b", position: 1 },
+    { id: "c", position: 2 },
+  ];
   it("puts the dragged sticky note in the position it was dropped on", () => {
     const position = positionAfterDrop(notes, "a", "c");
     expect(position).toBe(3);
-    const moved = notes.map((n) => n.id === "a" ? { ...n, position: position! } : n)
+    const moved = notes
+      .map((n) => (n.id === "a" ? { ...n, position: position! } : n))
       .sort((a, b) => a.position - b.position);
     expect(moved.map((n) => n.id)).toEqual(["b", "c", "a"]);
     expect(positionAfterDrop(notes, "c", "a")).toBe(-1);
