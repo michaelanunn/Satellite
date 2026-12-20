@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import { useLocation } from "@tanstack/react-router";
+import { useMatches } from "@tanstack/react-router";
+import { PersonThoughts } from "@/components/thoughts";
 import { SidePage } from "@/components/side-page";
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +21,11 @@ import { useRedact } from "@/hooks/use-redact";
 import { cn } from "@/lib/utils";
 
 const OpenPersonContext = createContext<(id: string) => void>(() => {});
+const ClosePersonContext = createContext<() => void>(() => {});
+const CurrentPersonContext = createContext<string | null>(null);
+
+export function useClosePerson() { return useContext(ClosePersonContext); }
+export function useCurrentPerson() { return useContext(CurrentPersonContext); }
 
 /** Opens a person's page: a panel over the right half of the screen with their notes. */
 export function useOpenPerson() {
@@ -29,7 +35,7 @@ export function useOpenPerson() {
 export function PersonPanelProvider({ children }: { children: ReactNode }) {
   const [id, setId] = useState<string | null>(null);
   // The page belongs to the tab it was opened on.
-  const pathname = useLocation({ select: (l) => l.pathname });
+  const pathname = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? "" });
   const seen = useRef(pathname);
   useEffect(() => {
     if (seen.current === pathname) return;
@@ -38,6 +44,8 @@ export function PersonPanelProvider({ children }: { children: ReactNode }) {
   }, [pathname]);
   return (
     <OpenPersonContext.Provider value={setId}>
+      <ClosePersonContext.Provider value={() => setId(null)}>
+      <CurrentPersonContext.Provider value={id}>
       {children}
       {/* In the World a click anywhere else puts the page away; elsewhere it stays for the next name. */}
       <SidePage
@@ -47,6 +55,8 @@ export function PersonPanelProvider({ children }: { children: ReactNode }) {
       >
         {id && <PanelBody key={id} id={id} />}
       </SidePage>
+      </CurrentPersonContext.Provider>
+      </ClosePersonContext.Provider>
     </OpenPersonContext.Provider>
   );
 }
@@ -140,6 +150,7 @@ function PersonPage({ person }: { person: Person }) {
         <SheetTitle className="font-display text-4xl tracking-tight">
           {redact.name(person.id, person.name)}
         </SheetTitle>
+        <PersonThoughts id={person.id} />
         <p className="mt-6 text-sm whitespace-pre-wrap break-words text-muted-foreground">
           {person.notes ? redact.text(person.notes) : "Notes are hidden in the private view."}
         </p>
@@ -161,6 +172,7 @@ function PersonPage({ person }: { person: Person }) {
         className="w-full border-0 bg-transparent font-display text-4xl tracking-tight outline-hidden placeholder:text-muted-foreground/60"
         placeholder="Name"
       />
+      <PersonThoughts id={person.id} />
       <textarea
         aria-label="Notes"
         value={notes}

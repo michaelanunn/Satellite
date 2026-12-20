@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useMatches, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { EyeOff, LogOut } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
@@ -44,7 +44,10 @@ export function AppShell({ email, children }: { email: string; children: ReactNo
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const layout = pathname === "/world" ? "bleed" : pathname === "/relationships" ? "wide" : "page";
+  // The location can change before the old page leaves the Outlet. Match the frame to
+  // the page actually being rendered, so Goals never flashes in the World's layout.
+  const renderedPath = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? pathname });
+  const layout = renderedPath === "/world" ? "bleed" : renderedPath === "/relationships" ? "wide" : "page";
 
   const signOut = async () => {
     await queryClient.cancelQueries();

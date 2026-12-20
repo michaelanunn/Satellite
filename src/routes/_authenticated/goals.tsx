@@ -3,6 +3,8 @@ import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-q
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { CardFilter } from "@/components/card-filter";
+import { GoalThoughtWall } from "@/components/goal-thought-wall";
 import { EmojiField } from "@/components/emoji-field";
 import { GoalIcon } from "@/components/goal-icon";
 import { emptyPerson } from "@/components/person-fields";
@@ -22,11 +24,14 @@ import { SheetTitle } from "@/components/ui/sheet";
 import { SidePage } from "@/components/side-page";
 import { supabase } from "@/integrations/supabase/client";
 import { createGoal, deleteGoal, setGoalImage, updateGoal } from "@/lib/api/goals";
+import { saveSettings } from "@/lib/api/settings";
+import { setHidden } from "@/lib/core/home";
 import { createPerson } from "@/lib/api/people";
 import type { Person } from "@/lib/core/types";
 import {
   GOAL_ICON_DEFAULT,
   GOAL_NOTES_MAX,
+  GOAL_ONE_LINER_MAX,
   formatGoalSpan,
   formatMonth,
   goalSpanProblem,
@@ -36,7 +41,7 @@ import {
   type Goal,
 } from "@/lib/core/world";
 import { squareImage } from "@/lib/image";
-import { allPeopleQuery, goalsQuery } from "@/lib/queries";
+import { allPeopleQuery, goalsQuery, goalThoughtsQuery, settingsQuery } from "@/lib/queries";
 import { useRedact } from "@/hooks/use-redact";
 
 export const Route = createFileRoute("/_authenticated/goals")({
@@ -57,6 +62,8 @@ export const Route = createFileRoute("/_authenticated/goals")({
     Promise.all([
       context.queryClient.ensureQueryData(goalsQuery()),
       context.queryClient.ensureQueryData(allPeopleQuery()),
+      context.queryClient.ensureQueryData(settingsQuery()),
+      context.queryClient.ensureQueryData(goalThoughtsQuery()),
     ]),
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
@@ -66,6 +73,7 @@ export const Route = createFileRoute("/_authenticated/goals")({
 function GoalsPage() {
   const { data: goals } = useSuspenseQuery(goalsQuery());
   const { data: people } = useSuspenseQuery(allPeopleQuery());
+  const { data: settings } = useSuspenseQuery(settingsQuery());
   const queryClient = useQueryClient();
   const redact = useRedact();
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
@@ -88,9 +96,30 @@ function GoalsPage() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not delete the goal"),
   });
 
+  const visibility = useMutation({
+    mutationKey: ["goal-visibility"],
+    scope: { id: "goal-visibility" },
+    mutationFn: (hidden_goals: string[]) => saveSettings(supabase, { hidden_goals }),
+    onMutate: (hidden_goals) => queryClient.setQueryData(settingsQuery().queryKey, (old) =>
+      old ? { ...old, hidden_goals } : old),
+    // Do not refetch an older selection over a newer optimistic one in the queue.
+    onSettled: () => queryClient.isMutating({ mutationKey: ["goal-visibility"] }) === 1
+      ? queryClient.invalidateQueries({ queryKey: ["settings"] })
+      : undefined,
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save the filter"),
+  });
+
   return (
     <>
-      <PageHeader title="Goals" lead="Dreams I have, and who I'm building them with.">
+      <PageHeader title="Goals" lead="">
+        <CardFilter
+          label="Filter goal cards"
+          items={goals.map((g) => ({ id: g.id, name: g.title }))}
+          hidden={settings.hidden_goals}
+          onChange={(id, show) => visibility.mutate(
+            setHidden(settings.hidden_goals, id, !show, goals.map((g) => g.id)),
+          )}
+        />
         <Button onClick={() => edit("new")}>
           <Plus />
           New goal
@@ -99,11 +128,11 @@ function GoalsPage() {
 
       {goals.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Nothing here yet. Add your first dream — for example “Musie app”, with Carl Perry.
+          No goals yet.
         </p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
-          {goals.map((g) => {
+          {goals.filter((g) => !settings.hidden_goals.includes(g.id)).map((g) => {
             const withPeople = g.person_ids.flatMap((id) => {
               const p = byId.get(id);
               return p ? [p] : [];
@@ -129,6 +158,9 @@ function GoalsPage() {
                       {g.title}
                     </button>
                   </h2>
+                  {g.one_liner && (
+                    <p className="mt-1 overflow-x-auto whitespace-nowrap text-sm text-muted-foreground">{redact.text(g.one_liner)}</p>
+                  )}
                   {(g.start_month || g.end_month) && (
                     <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                       {formatGoalSpan(g.start_month, g.end_month)}
@@ -139,7 +171,7 @@ function GoalsPage() {
                       className="mt-1 text-sm text-muted-foreground"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      with{" "}
+                      {" "}
                       {withPeople.map((p, i) => (
                         <span key={p.id}>
                           {i > 0 && ", "}
@@ -177,6 +209,8 @@ function GoalsPage() {
           })}
         </ul>
       )}
+
+      <GoalThoughtWall />
 
       <GoalPage
         // The open goal follows the list, so a new picture shows straight away.
@@ -216,19 +250,21 @@ function GoalPage({
   const goal = target === "new" || target === null ? null : target;
   const [title, setTitle] = useState("");
   const [icon, setIcon] = useState<string>(GOAL_ICON_DEFAULT);
+  const [oneLiner, setOneLiner] = useState("");
   const [notes, setNotes] = useState("");
   const [withNames, setWithNames] = useState("");
   const [start, setStart] = useState<string | null>(null);
   const [end, setEnd] = useState<string | null>(null);
   const spanProblem = goalSpanProblem(start, end);
   const [opened, setOpened] = useState("");
-  const current = JSON.stringify([title, icon, notes, withNames, start, end]);
+  const current = JSON.stringify([title, icon, oneLiner, notes, withNames, start, end]);
   dirty.current = target !== null && opened !== "" && opened !== current;
 
   useEffect(() => {
     if (target === null) return;
     setTitle(goal?.title ?? "");
     setIcon(goal?.icon ?? GOAL_ICON_DEFAULT);
+    setOneLiner(goal?.one_liner ?? "");
     setNotes(goal?.notes ?? "");
     setStart(goal?.start_month ?? null);
     setEnd(goal?.end_month ?? null);
@@ -241,6 +277,7 @@ function GoalPage({
       JSON.stringify([
         goal?.title ?? "",
         goal?.icon ?? GOAL_ICON_DEFAULT,
+        goal?.one_liner ?? "",
         goal?.notes ?? "",
         names.join(", "),
         goal?.start_month ?? null,
@@ -284,7 +321,7 @@ function GoalPage({
           if (!person_ids.includes(id)) person_ids.push(id);
         }
       }
-      const input = { title, icon, notes, person_ids, start_month: start, end_month: end };
+      const input = { title, icon, one_liner: oneLiner, notes, person_ids, start_month: start, end_month: end };
       if (goal) await updateGoal(supabase, goal.id, input);
       else await createGoal(supabase, input);
     },
@@ -363,6 +400,15 @@ function GoalPage({
           className="mt-3 w-full border-0 bg-transparent font-display text-4xl tracking-tight outline-hidden placeholder:text-muted-foreground/60"
         />
         <div className="mt-5 grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
+          <label htmlFor="goal-one-liner" className="text-muted-foreground">One liner</label>
+          <input
+            id="goal-one-liner"
+            value={redact.on ? redact.text(oneLiner) : oneLiner}
+            disabled={redact.on}
+            maxLength={GOAL_ONE_LINER_MAX}
+            onChange={(e) => setOneLiner(e.target.value)}
+            className="h-8 min-w-0 w-full rounded-sm border-0 bg-transparent px-1 outline-hidden hover:bg-accent/50 focus-visible:bg-accent/50"
+          />
           <span className="text-muted-foreground">Timeline</span>
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
             <MonthPicker label="Starts" value={start} onChange={setStart} />
@@ -545,7 +591,7 @@ function MonthPicker({
             setQuery(e.key);
             setOpen(true);
           }}
-          className="flex h-9 w-full items-center justify-between gap-2 rounded-sm border border-input bg-card px-3 text-left text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-8 w-full items-center justify-between gap-2 rounded-sm border-0 bg-transparent px-1 text-left text-sm outline-hidden hover:bg-accent/50 focus-visible:bg-accent/50"
         >
           <span className={value ? "truncate" : "truncate text-muted-foreground"}>
             {value ? formatMonth(value) : label}

@@ -272,6 +272,7 @@ describe("world circles", () => {
       id: "g",
       title: "Musie app",
       icon: "🎵",
+      one_liner: "",
       notes: "",
       start_month: null,
       end_month: null,

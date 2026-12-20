@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { GripVertical, Palette, X } from "lucide-react";
+import { GripVertical, NotebookPen, Palette, X } from "lucide-react";
 import { toast } from "sonner";
+import { CardFilter } from "@/components/card-filter";
+import { GroupPage } from "@/components/group-page";
+import { NotesPage } from "@/components/notes-page";
 import { emptyPerson } from "@/components/person-fields";
-import { PersonName, useOpenPerson } from "@/components/person-panel";
+import { PersonName, useClosePerson, useCurrentPerson, useOpenPerson } from "@/components/person-panel";
 import { RouteError, RouteNotFound } from "@/components/route-states";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,6 +20,7 @@ import {
 } from "@/lib/api/groups";
 import { createPerson, deletePerson } from "@/lib/api/people";
 import { saveSettings } from "@/lib/api/settings";
+import { setHidden } from "@/lib/core/home";
 import { ATTENTION_STATUSES, type Person } from "@/lib/core/types";
 import {
   DEFAULT_SETTINGS,
@@ -77,7 +81,17 @@ function RelationshipsPage() {
   const queryClient = useQueryClient();
   const redact = useRedact();
   const openPerson = useOpenPerson();
+  const closePerson = useClosePerson();
+  const currentPerson = useCurrentPerson();
   const [newGroup, setNewGroup] = useState("");
+  const [description, setDescription] = useState<string | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  // Only names added in this visit are undoable; moving an existing person restores their group.
+  useEffect(() => {
+    if (currentPerson) { setDescription(null); setNotesOpen(false); }
+  }, [currentPerson]);
+  const openDescription = (id: string) => { closePerson(); setDescription(id); };
+  const addedNames = useRef<({ id: string; created: boolean; before: string | null })[]>([]);
 
   // An old card address lands here with ?person=…: open that page, then tidy the address.
   const linked = search.person;
@@ -122,6 +136,8 @@ function RelationshipsPage() {
     onError,
   });
   const saveSetting = useMutation({
+    mutationKey: ["relationship-settings"],
+    scope: { id: "relationship-settings" },
     mutationFn: (patch: Partial<Settings>) => saveSettings(supabase, patch),
     onMutate: (patch) => {
       queryClient.setQueryData(settingsQuery().queryKey, (old) => ({
@@ -129,10 +145,10 @@ function RelationshipsPage() {
         ...patch,
       }));
     },
-    onError: (e) => {
-      onError(e);
-      void queryClient.invalidateQueries({ queryKey: ["settings"] });
-    },
+    onError,
+    onSettled: () => queryClient.isMutating({ mutationKey: ["relationship-settings"] }) === 1
+      ? queryClient.invalidateQueries({ queryKey: ["settings"] })
+      : undefined,
   });
   const removeGroup = useMutation({
     mutationFn: (id: string) => deleteGroup(supabase, id),
@@ -176,14 +192,47 @@ function RelationshipsPage() {
         if (v.groupId === null)
           throw new Error(`${redact.name(existing.id, existing.name)} is already on file.`);
         await setPersonGroup(supabase, existing.id, v.groupId);
-        return;
+        return { id: existing.id, created: false, before: existing.group_id };
       }
       const created = await createPerson(supabase, emptyPerson(v.name));
       if (v.groupId) await setPersonGroup(supabase, created.id, v.groupId);
+      return { id: created.id, created: true, before: null };
     },
-    onSuccess: refresh,
+    scope: { id: "relationship-name-add" },
+    onSuccess: async (action) => {
+      addedNames.current.push(action);
+      await refresh();
+    },
     onError,
   });
+  const undoName = useMutation({
+    mutationFn: async () => {
+      const action = addedNames.current.at(-1);
+      if (!action) return;
+      if (action.created) await deletePerson(supabase, action.id);
+      else await setPersonGroup(supabase, action.id, action.before);
+      addedNames.current.pop();
+    },
+    onSuccess: () => queryClient.invalidateQueries(),
+    onError,
+  });
+  useEffect(() => {
+    const undo = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "z" || (!e.ctrlKey && !e.metaKey) || e.shiftKey) return;
+      const target = e.target;
+      // Keep normal text undo while typing; after Enter the empty name box can undo its add.
+      if (target instanceof HTMLElement) {
+        if (target.isContentEditable || target.closest('[role="dialog"]')) return;
+        if (target instanceof HTMLTextAreaElement) return;
+        if (target instanceof HTMLInputElement && target.value !== "") return;
+      }
+      if (!addedNames.current.length || addName.isPending || undoName.isPending) return;
+      e.preventDefault();
+      undoName.mutate();
+    };
+    document.addEventListener("keydown", undo);
+    return () => document.removeEventListener("keydown", undo);
+  }, [addName.isPending, undoName]);
 
   // The private view hides names, so a typed name neither shows nor filters while it is on.
   const q = redact.on ? "" : (search.q ?? "").trim().toLowerCase();
@@ -243,12 +292,32 @@ function RelationshipsPage() {
               replace: true,
             })
           }
-          className="h-7 w-40 rounded-sm border border-input bg-card px-2 outline-hidden placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-7 w-28 min-w-0 flex-1 max-w-40 rounded-sm border border-input bg-card px-2 outline-hidden placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
+        <div className="flex items-center gap-1">
+          <CardFilter
+            label="Filter relationship cards"
+            items={noteKeys.map((key) => ({
+              id: key,
+              name: redact.text(groups.find((g) => g.id === key)?.name ?? settings.orbit_name),
+            }))}
+            hidden={settings.hidden_notes}
+            onChange={(key, show) => saveSetting.mutate({
+              hidden_notes: setHidden(settings.hidden_notes, key, !show, noteKeys),
+            })}
+          />
+          <button
+            type="button"
+            aria-label="Notes"
+            title="Open notes page"
+            onClick={() => { closePerson(); setDescription(null); setNotesOpen(true); }}
+            className="flex h-7 items-center gap-1 rounded-sm px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+          ><NotebookPen className="size-3.5" /> Notes</button>
+        </div>
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-start gap-4">
-        {noteKeys.map((key, i) => {
+        {noteKeys.filter((key) => !settings.hidden_notes.includes(key)).map((key, i) => {
           const g = groups.find((x) => x.id === key);
           const tilt = i % 2 === 0 ? "-rotate-[0.6deg]" : "rotate-[0.5deg]";
           return g ? (
@@ -261,6 +330,7 @@ function RelationshipsPage() {
               tilt={tilt}
               people={inGroup(g.id)}
               busy={addName.isPending}
+              onOpenDescription={() => openDescription(g.id)}
               onRename={(name) => rename.mutate({ id: g.id, name })}
               onColor={(color) => recolor.mutate({ id: g.id, color })}
               onDelete={() => removeGroup.mutate(g.id)}
@@ -279,6 +349,7 @@ function RelationshipsPage() {
               tilt={tilt}
               people={loose}
               busy={addName.isPending}
+              onOpenDescription={() => openDescription(ORBIT_KEY)}
               onRename={(name) => saveSetting.mutate({ orbit_name: name })}
               onAdd={(name) => addName.mutate({ name, groupId: null })}
               onRemove={(p) => removePerson.mutate(p)}
@@ -303,6 +374,16 @@ function RelationshipsPage() {
           />
         </form>
       </div>
+      <GroupPage
+        target={description === null ? null : description === ORBIT_KEY
+          ? { id: null, name: settings.orbit_name, description: settings.orbit_description }
+          : (() => {
+              const g = groups.find((x) => x.id === description);
+              return g ? { id: g.id, name: g.name, description: g.description } : null;
+            })()}
+        onClose={() => setDescription(null)}
+      />
+      <NotesPage open={notesOpen} onClose={() => setNotesOpen(false)} />
     </div>
   );
 }
@@ -318,6 +399,7 @@ interface NoteProps {
   people: Person[];
   busy: boolean;
   onAdd: (name: string) => void;
+  onOpenDescription: () => void;
   onRename?: (name: string) => void;
   onColor?: (color: number) => void;
   onDelete?: () => void;
@@ -337,6 +419,7 @@ function Note({
   people,
   busy,
   onAdd,
+  onOpenDescription,
   onRename,
   onColor,
   onDelete,
@@ -348,6 +431,9 @@ function Note({
   const [name, setName] = useState("");
   const [over, setOver] = useState(false);
   const note = useRef<HTMLElement>(null);
+  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelHold = () => clearTimeout(hold.current);
+  useEffect(() => cancelHold, []);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -407,6 +493,12 @@ function Note({
           <input
             key={title}
             aria-label="Group name"
+            title="Hold to open the description"
+            onPointerDown={() => { hold.current = setTimeout(onOpenDescription, 500); }}
+            onPointerUp={cancelHold}
+            onPointerCancel={cancelHold}
+            onPointerLeave={cancelHold}
+            onContextMenu={(e) => { e.preventDefault(); cancelHold(); onOpenDescription(); }}
             defaultValue={title}
             maxLength={80}
             onBlur={(e) => {
@@ -415,7 +507,8 @@ function Note({
               else e.target.value = title;
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Enter" && e.altKey) { e.preventDefault(); onOpenDescription(); }
+              else if (e.key === "Enter") e.currentTarget.blur();
             }}
             className="min-w-0 flex-1 border-0 bg-transparent text-sm font-semibold outline-hidden focus-visible:underline"
           />

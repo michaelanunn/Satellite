@@ -36,3 +36,5 @@ use the editor.
 - Data access runs in the browser as the signed-in user under row-level security; aggregation and fuzzy matching live in database views and functions (`person_stats`, `person_friction_tags`, `energy_audit`, `search_people`). Why: one access rule for web and mobile, no server hop to maintain.
 - The interaction log is append-only: no update or delete path in the API or the database grants. Why: the user's requirement for an honest record.
 - Anything that shows a person's name, handle, city, tags or notes renders it through `useRedact()`. Why: the Private view toggle must hide it everywhere.
+
+- The full notes page stores Tiptap JSON, not raw HTML, with a schema-defined emoji callout block and only yellow/pink highlights. Why: safe structured content and normal editor undo.
