@@ -14,6 +14,7 @@ import {
 import { LANE_LABELS, formatEnergy } from "@/lib/core/types";
 import { formatDay } from "@/lib/format";
 import { auditQuery } from "@/lib/queries";
+import { PersonName } from "@/components/person-panel";
 import { useRedact } from "@/hooks/use-redact";
 import { cn } from "@/lib/utils";
 
@@ -153,13 +154,11 @@ function AuditPage() {
                     >
                       {VERDICT_LABELS[r.verdict]}
                     </span>
-                    <Link
-                      to="/cards/$personId"
-                      params={{ personId: r.person_id }}
+                    <PersonName
+                      id={r.person_id}
+                      name={r.name}
                       className="font-medium underline underline-offset-2"
-                    >
-                      {redact.name(r.person_id, r.name)}
-                    </Link>
+                    />
                     <span className="font-mono text-xs text-muted-foreground">
                       score {signed(r.score)} over {r.interaction_count} entries
                     </span>
@@ -203,13 +202,11 @@ function AuditPage() {
                 {rows.map((r) => (
                   <tr key={r.person_id} className="border-b border-border last:border-b-0">
                     <th scope="row" className="px-5 py-2 text-left font-normal">
-                      <Link
-                        to="/cards/$personId"
-                        params={{ personId: r.person_id }}
+                      <PersonName
+                        id={r.person_id}
+                        name={r.name}
                         className="font-medium hover:underline"
-                      >
-                        {redact.name(r.person_id, r.name)}
-                      </Link>
+                      />
                       <span
                         className={cn(
                           "ml-2 rounded-sm px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wide",

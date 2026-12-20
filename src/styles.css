@@ -92,6 +92,12 @@
   --color-blob-4: var(--blob-4);
   --color-note-5: var(--note-5);
   --color-blob-5: var(--blob-5);
+  --color-terrain-0: var(--terrain-0);
+  --color-terrain-1: var(--terrain-1);
+  --color-terrain-2: var(--terrain-2);
+  --color-terrain-3: var(--terrain-3);
+  --color-terrain-4: var(--terrain-4);
+  --color-terrain-5: var(--terrain-5);
   --shadow-card: var(--shadow-card);
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Newsreader", ui-serif, Georgia, serif;
@@ -142,6 +148,13 @@
   --blob-3: oklch(0.78 0.12 155);
   --blob-4: oklch(0.76 0.12 300);
   --blob-5: oklch(0.78 0.12 55);
+  /* Terrain painted on the World page: grass, water, sand, forest, blossom, dusk. */
+  --terrain-0: oklch(0.62 0.13 140);
+  --terrain-1: oklch(0.6 0.12 235);
+  --terrain-2: oklch(0.74 0.09 85);
+  --terrain-3: oklch(0.5 0.09 175);
+  --terrain-4: oklch(0.66 0.13 355);
+  --terrain-5: oklch(0.52 0.13 295);
   --shadow-card: 0 1px 0 oklch(0 0 0 / 25%), 0 8px 18px -12px oklch(0 0 0 / 70%);
   --chart-1: var(--positive);
   --chart-2: var(--danger);
@@ -193,4 +206,28 @@
 @utility sticky-note {
   border-radius: 2px 2px 10px 2px;
   box-shadow: 0 10px 14px -10px oklch(0 0 0 / 70%);
+}
+
+/* People blobs drift a little in place, like something alive under a microscope. */
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1, 1);
+  }
+  25% {
+    transform: translate(2px, -3px) scale(1.05, 0.96);
+  }
+  50% {
+    transform: translate(-3px, 1px) scale(0.97, 1.04);
+  }
+  75% {
+    transform: translate(2px, 3px) scale(1.03, 0.98);
+  }
+}
+
+@utility animate-drift {
+  animation: drift var(--drift-time, 7s) ease-in-out var(--drift-delay, 0s) infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }

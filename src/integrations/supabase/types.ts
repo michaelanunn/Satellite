@@ -91,26 +91,32 @@ export type Database = {
       goals: {
         Row: {
           created_at: string
+          end_month: string | null
           icon: string
           id: string
           notes: string
+          start_month: string | null
           title: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          end_month?: string | null
           icon?: string
           id?: string
           notes?: string
+          start_month?: string | null
           title: string
           user_id?: string
         }
         Update: {
           created_at?: string
+          end_month?: string | null
           icon?: string
           id?: string
           notes?: string
+          start_month?: string | null
           title?: string
           user_id?: string
         }
@@ -203,6 +209,7 @@ export type Database = {
           lane: string
           last_interaction_on: string | null
           name: string
+          notes: string
           rehire_count: number
           size: number
           status: string
@@ -221,6 +228,7 @@ export type Database = {
           lane?: string
           last_interaction_on?: string | null
           name: string
+          notes?: string
           rehire_count?: number
           size?: number
           status?: string
@@ -238,6 +246,7 @@ export type Database = {
           lane?: string
           last_interaction_on?: string | null
           name?: string
+          notes?: string
           rehire_count?: number
           size?: number
           status?: string
@@ -290,6 +299,34 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      terrain_strokes: {
+        Row: {
+          color: number
+          created_at: string
+          id: string
+          points: string
+          user_id: string
+          width: number
+        }
+        ComputedFields: never
+        Insert: {
+          color: number
+          created_at?: string
+          id?: string
+          points: string
+          user_id?: string
+          width: number
+        }
+        Update: {
+          color?: number
+          created_at?: string
+          id?: string
+          points?: string
+          user_id?: string
+          width?: number
+        }
+        Relationships: []
       }
     }
     Views: {

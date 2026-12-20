@@ -1,5 +1,6 @@
 import {
   ATTENTION_STATUSES,
+  PERSON_NOTES_MAX,
   STATUSES,
   isLane,
   isStatus,
@@ -17,7 +18,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { fail, type Db } from "./client";
 
 const COLS =
-  "id,name,handle,city,lane,status,rehire_count,fired_count,tags,group_id,size,last_interaction_on,created_at,updated_at";
+  "id,name,handle,city,lane,status,rehire_count,fired_count,tags,group_id,size,notes,last_interaction_on,created_at,updated_at";
 
 interface PersonRow {
   id: string;
@@ -31,6 +32,7 @@ interface PersonRow {
   tags: string[];
   group_id: string | null;
   size: number;
+  notes: string;
   last_interaction_on: string | null;
   created_at: string;
   updated_at: string;
@@ -138,7 +140,7 @@ export async function createPerson(
 export async function updatePerson(
   db: Db,
   id: string,
-  patch: Partial<PersonInput> & { rehire_count?: number },
+  patch: Partial<PersonInput> & { rehire_count?: number; notes?: string },
 ): Promise<Person> {
   const row: Database["public"]["Tables"]["people"]["Update"] = {};
   if (patch.name !== undefined) {
@@ -151,6 +153,7 @@ export async function updatePerson(
   if (patch.lane !== undefined) row.lane = patch.lane;
   if (patch.status !== undefined) row.status = patch.status;
   if (patch.tags !== undefined) row.tags = normalizeTags(patch.tags);
+  if (patch.notes !== undefined) row.notes = patch.notes.slice(0, PERSON_NOTES_MAX);
   if (patch.rehire_count !== undefined)
     row.rehire_count = Math.max(0, Math.round(patch.rehire_count));
   const { data, error } = await db.from("people").update(row).eq("id", id).select(COLS).single();

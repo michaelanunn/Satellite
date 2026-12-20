@@ -5,6 +5,8 @@ export const BLOB_MAX = 10;
 /** Everyone starts neutral. */
 export const BLOB_START = 5;
 export const GROUP_COLORS = 6;
+/** What people outside every group are called. */
+export const ORBIT_NAME = "Orbit of support";
 
 export interface Group {
   id: string;
@@ -23,6 +25,9 @@ export interface Goal {
   title: string;
   icon: string;
   notes: string;
+  /** Timeline as "YYYY-MM" months; either end may be open. */
+  start_month: string | null;
+  end_month: string | null;
   person_ids: string[];
 }
 
@@ -30,9 +35,12 @@ export interface GoalInput {
   title: string;
   icon: string;
   notes: string;
+  start_month: string | null;
+  end_month: string | null;
   person_ids: string[];
 }
 
+/** Quick picks; any emoji can be a goal's icon. */
 export const GOAL_ICONS = ["✨", "🎵", "🚀", "💰", "📚", "🏠", "❤️", "🌍", "💪", "🎨"] as const;
 
 export function clampBlobSize(n: number): number {
@@ -92,4 +100,100 @@ export function splitNames(raw: string): string[] {
     if (name && !out.some((n) => n.toLowerCase() === name.toLowerCase())) out.push(name);
   }
   return out;
+}
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+export function isMonth(v: unknown): v is string {
+  return typeof v === "string" && MONTH_RE.test(v);
+}
+
+/** "2026-12" reads as '26 December. */
+export function formatMonth(month: string): string {
+  const m = MONTH_RE.exec(month);
+  if (!m) return month;
+  return `'${(m[1] ?? "").slice(2)} ${MONTH_NAMES[Number(m[2]) - 1] ?? ""}`;
+}
+
+/** A goal's timeline, e.g. '26 December – '27 May. Empty when no month is set. */
+export function formatGoalSpan(start: string | null, end: string | null): string {
+  if (start && end)
+    return start === end ? formatMonth(start) : `${formatMonth(start)} – ${formatMonth(end)}`;
+  if (start) return `from ${formatMonth(start)}`;
+  if (end) return `until ${formatMonth(end)}`;
+  return "";
+}
+
+export function goalSpanProblem(start: string | null, end: string | null): string | null {
+  if (start && end && end < start) return "The timeline can't end before it starts.";
+  return null;
+}
+
+/** Every month of the years around `year`, oldest first, for a month picker. */
+export function monthOptions(year: number, back = 3, ahead = 10): string[] {
+  const out: string[] = [];
+  for (let y = year - back; y <= year + ahead; y++)
+    for (let m = 1; m <= 12; m++) out.push(`${y}-${String(m).padStart(2, "0")}`);
+  return out;
+}
+
+// Terrain: brush strokes painted under the World's clusters, in world coordinates.
+export const TERRAIN_COLORS = 6;
+export const TERRAIN_WIDTHS = [24, 56, 110] as const;
+export const TERRAIN_MAX_POINTS = 2500;
+
+export interface TerrainStroke {
+  id: string;
+  color: number;
+  width: number;
+  /** "x,y x,y …" in whole world units. */
+  points: string;
+}
+
+/** Packs a stroke's points for storage, thinning very long strokes evenly. */
+export function encodeStroke(points: readonly Point[]): string {
+  const step = Math.max(1, Math.ceil(points.length / TERRAIN_MAX_POINTS));
+  const out: string[] = [];
+  points.forEach((p, i) => {
+    if (i % step === 0 || i === points.length - 1)
+      out.push(`${Math.round(p.x)},${Math.round(p.y)}`);
+  });
+  return out.join(" ");
+}
+
+/** SVG path for a stored stroke; a single point becomes a dot. */
+export function strokePath(points: string): string {
+  const parts = points.split(" ");
+  const first = parts[0] ?? "0,0";
+  return parts.length === 1 ? `M${first} L${first}` : `M${parts.join(" L")}`;
+}
+
+export const WORLD_ZOOM_MIN = 0.25;
+export const WORLD_ZOOM_MAX = 2.5;
+
+export interface WorldView {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
+/** Zooms to `zoom` while the point (px, py) of the viewport stays where it is. */
+export function zoomAround(view: WorldView, px: number, py: number, zoom: number): WorldView {
+  const next = Math.max(WORLD_ZOOM_MIN, Math.min(WORLD_ZOOM_MAX, zoom));
+  const k = next / view.zoom;
+  return { zoom: next, x: px - (px - view.x) * k, y: py - (py - view.y) * k };
 }

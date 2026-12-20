@@ -22,6 +22,7 @@ import {
 } from "@/lib/core/types";
 import { formatDay } from "@/lib/format";
 import { queueQuery, statusCountsQuery } from "@/lib/queries";
+import { PersonName } from "@/components/person-panel";
 import { useRedact } from "@/hooks/use-redact";
 import { cn } from "@/lib/utils";
 
@@ -163,13 +164,11 @@ function QueueRow({ person }: { person: Person }) {
     >
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/cards/$personId"
-            params={{ personId: person.id }}
+          <PersonName
+            id={person.id}
+            name={person.name}
             className="min-w-0 truncate font-display text-lg hover:underline"
-          >
-            {redact.name(person.id, person.name)}
-          </Link>
+          />
           <StatusBadge status={person.status} />
           <LaneBadge lane={person.lane} />
         </div>

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { LaneBadge, StatusBadge } from "@/components/badges";
 import { EntryFields, emptyEntry } from "@/components/entry-fields";
 import { LogEntry } from "@/components/log-entry";
+import { useOpenPerson } from "@/components/person-panel";
 import { PatternWarnings } from "@/components/pattern-warnings";
 import { PersonFields, emptyPerson } from "@/components/person-fields";
 import { PageHeader, RouteError, RouteNotFound } from "@/components/route-states";
@@ -312,6 +313,7 @@ function DebriefPage() {
 }
 
 function OnFile({ person }: { person: Picked }) {
+  const openPerson = useOpenPerson();
   const log = useQuery(personLogQuery(person.id));
   const latest = (log.data?.rows ?? []).slice(0, 3);
   return (
@@ -328,13 +330,13 @@ function OnFile({ person }: { person: Picked }) {
       ) : (
         latest.map((e) => <LogEntry key={e.id} entry={e} />)
       )}
-      <Link
-        to="/cards/$personId"
-        params={{ personId: person.id }}
-        className="mt-3 inline-block text-sm underline underline-offset-2"
+      <button
+        type="button"
+        onClick={() => openPerson(person.id)}
+        className="mt-3 inline-block cursor-pointer text-sm underline underline-offset-2"
       >
-        Open the full card
-      </Link>
+        Open their notes
+      </button>
     </section>
   );
 }

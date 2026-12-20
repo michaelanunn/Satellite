@@ -1,5 +1,6 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { PersonPanelProvider } from "@/components/person-panel";
 import { supabase } from "@/integrations/supabase/client";
 
 // Everything under this folder needs a signed-in user. The session lives in the
@@ -17,8 +18,10 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthenticatedLayout() {
   const { user } = Route.useRouteContext();
   return (
-    <AppShell email={user.email}>
-      <Outlet />
-    </AppShell>
+    <PersonPanelProvider>
+      <AppShell email={user.email}>
+        <Outlet />
+      </AppShell>
+    </PersonPanelProvider>
   );
 }

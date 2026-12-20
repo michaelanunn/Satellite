@@ -1,9 +1,11 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { EmojiField } from "@/components/emoji-field";
 import { emptyPerson } from "@/components/person-fields";
+import { PersonName } from "@/components/person-panel";
 import { PageHeader, RouteError, RouteNotFound } from "@/components/route-states";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,15 +18,29 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { createGoal, deleteGoal, updateGoal } from "@/lib/api/goals";
 import { createPerson } from "@/lib/api/people";
 import type { Person } from "@/lib/core/types";
-import { GOAL_ICONS, splitNames, type Goal } from "@/lib/core/world";
+import {
+  GOAL_ICONS,
+  formatGoalSpan,
+  formatMonth,
+  goalSpanProblem,
+  monthOptions,
+  splitNames,
+  type Goal,
+} from "@/lib/core/world";
 import { allPeopleQuery, goalsQuery } from "@/lib/queries";
 import { useRedact } from "@/hooks/use-redact";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/goals")({
   head: () => ({
@@ -91,19 +107,22 @@ function GoalsPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <h2 className="font-display text-xl leading-tight break-words">{g.title}</h2>
+                  {(g.start_month || g.end_month) && (
+                    <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                      {formatGoalSpan(g.start_month, g.end_month)}
+                    </p>
+                  )}
                   {withPeople.length > 0 && (
                     <p className="mt-1 text-sm text-muted-foreground">
                       with{" "}
                       {withPeople.map((p, i) => (
                         <span key={p.id}>
                           {i > 0 && ", "}
-                          <Link
-                            to="/cards/$personId"
-                            params={{ personId: p.id }}
+                          <PersonName
+                            id={p.id}
+                            name={p.name}
                             className="text-foreground underline-offset-2 hover:underline"
-                          >
-                            {redact.name(p.id, p.name)}
-                          </Link>
+                          />
                         </span>
                       ))}
                     </p>
@@ -161,12 +180,17 @@ function GoalDialog({
   const [icon, setIcon] = useState<string>(GOAL_ICONS[0]);
   const [notes, setNotes] = useState("");
   const [withNames, setWithNames] = useState("");
+  const [start, setStart] = useState<string | null>(null);
+  const [end, setEnd] = useState<string | null>(null);
+  const spanProblem = goalSpanProblem(start, end);
 
   useEffect(() => {
     if (target === null) return;
     setTitle(goal?.title ?? "");
     setIcon(goal?.icon ?? GOAL_ICONS[0]);
     setNotes(goal?.notes ?? "");
+    setStart(goal?.start_month ?? null);
+    setEnd(goal?.end_month ?? null);
     const names = (goal?.person_ids ?? []).flatMap((id) => {
       const p = people.find((x) => x.id === id);
       return p ? [p.name] : [];
@@ -199,7 +223,7 @@ function GoalDialog({
           if (!person_ids.includes(id)) person_ids.push(id);
         }
       }
-      const input = { title, icon, notes, person_ids };
+      const input = { title, icon, notes, person_ids, start_month: start, end_month: end };
       if (goal) await updateGoal(supabase, goal.id, input);
       else await createGoal(supabase, input);
     },
@@ -216,7 +240,7 @@ function GoalDialog({
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (title.trim() && !save.isPending) save.mutate();
+    if (title.trim() && !spanProblem && !save.isPending) save.mutate();
   };
 
   return (
@@ -231,24 +255,7 @@ function GoalDialog({
               A dream, its icon and the people you are working on it with.
             </DialogDescription>
           </DialogHeader>
-          <div role="radiogroup" aria-label="Icon" className="flex flex-wrap gap-1">
-            {GOAL_ICONS.map((i) => (
-              <button
-                key={i}
-                type="button"
-                role="radio"
-                aria-checked={icon === i}
-                aria-label={`Icon ${i}`}
-                onClick={() => setIcon(i)}
-                className={cn(
-                  "size-9 rounded-sm border text-lg",
-                  icon === i ? "border-ring bg-accent" : "border-transparent hover:bg-accent",
-                )}
-              >
-                {i}
-              </button>
-            ))}
-          </div>
+          <EmojiField value={icon} onChange={setIcon} quick={GOAL_ICONS} />
           <div className="grid gap-1.5">
             <Label htmlFor="goal-title">Goal</Label>
             <Input
@@ -261,6 +268,15 @@ function GoalDialog({
               placeholder="Musie app"
               className="bg-card"
             />
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-sm font-medium">Timeline</span>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+              <MonthSelect label="Starts" value={start} onChange={setStart} />
+              <span className="text-muted-foreground">–</span>
+              <MonthSelect label="Ends" value={end} onChange={setEnd} />
+            </div>
+            {spanProblem && <p className="text-xs text-danger">{spanProblem}</p>}
           </div>
           {!redact.on && (
             <div className="grid gap-1.5">
@@ -295,12 +311,46 @@ function GoalDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={save.isPending || !title.trim()}>
+            <Button
+              type="submit"
+              disabled={save.isPending || !title.trim() || Boolean(spanProblem)}
+            >
               {save.isPending ? "Saving…" : goal ? "Save goal" : "Add goal"}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const NO_MONTH = "none";
+
+function MonthSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string | null;
+  onChange: (month: string | null) => void;
+}) {
+  const months = monthOptions(new Date().getFullYear(), 1, 10);
+  // A month saved outside the offered years still has to show.
+  const options = value && !months.includes(value) ? [value, ...months].sort() : months;
+  return (
+    <Select value={value ?? NO_MONTH} onValueChange={(v) => onChange(v === NO_MONTH ? null : v)}>
+      <SelectTrigger aria-label={label} className="bg-card">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="max-h-72">
+        <SelectItem value={NO_MONTH}>{label}: not set</SelectItem>
+        {options.map((m) => (
+          <SelectItem key={m} value={m}>
+            {formatMonth(m)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

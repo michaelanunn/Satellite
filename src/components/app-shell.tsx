@@ -20,7 +20,7 @@ const NAV = [
   {
     to: "/relationships",
     label: "Relationships",
-    active: under("/relationships", "/cards", "/debrief", "/queue", "/audit"),
+    active: under("/relationships", "/debrief", "/queue", "/audit"),
   },
   { to: "/goals", label: "Goals", active: under("/goals") },
   { to: "/world", label: "World", active: under("/world") },

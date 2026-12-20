@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/people";
 import { listGoals } from "@/lib/api/goals";
 import { listConnections, listGroups } from "@/lib/api/groups";
+import { listTerrain } from "@/lib/api/terrain";
 import type { Status } from "@/lib/core/types";
 
 export const peopleListQuery = (filter: PeopleFilter) =>
@@ -69,3 +70,6 @@ export const connectionsQuery = () =>
 
 export const goalsQuery = () =>
   queryOptions({ queryKey: ["goals"], queryFn: () => listGoals(supabase) });
+
+export const terrainQuery = () =>
+  queryOptions({ queryKey: ["terrain"], queryFn: () => listTerrain(supabase) });

@@ -25,10 +25,10 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
 export function RouteNotFound() {
   return (
     <div className="index-card mx-auto mt-10 max-w-md p-6 text-center">
-      <h1 className="font-display text-xl">No such card</h1>
+      <h1 className="font-display text-xl">Nothing here</h1>
       <p className="mt-2 text-sm text-muted-foreground">It may have been deleted.</p>
       <Button asChild className="mt-4">
-        <Link to="/cards">Back to all cards</Link>
+        <Link to="/relationships">Back to Relationships</Link>
       </Button>
     </div>
   );

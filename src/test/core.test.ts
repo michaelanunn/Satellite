@@ -190,3 +190,53 @@ describe("dates and names", () => {
     expect(splitNames("Carl Perry,  ana , carl perry")).toEqual(["Carl Perry", "ana"]);
   });
 });
+
+import {
+  encodeStroke,
+  formatGoalSpan,
+  formatMonth,
+  goalSpanProblem,
+  strokePath,
+  zoomAround,
+} from "@/lib/core/world";
+
+describe("goal timeline", () => {
+  it("reads like '26 December – '27 May", () => {
+    expect(formatMonth("2026-12")).toBe("'26 December");
+    expect(formatGoalSpan("2026-12", "2027-05")).toBe("'26 December – '27 May");
+  });
+  it("allows an open start or end", () => {
+    expect(formatGoalSpan("2026-12", null)).toBe("from '26 December");
+    expect(formatGoalSpan(null, "2027-05")).toBe("until '27 May");
+    expect(formatGoalSpan(null, null)).toBe("");
+  });
+  it("refuses a timeline that ends before it starts", () => {
+    expect(goalSpanProblem("2027-05", "2026-12")).not.toBeNull();
+    expect(goalSpanProblem("2026-12", "2027-05")).toBeNull();
+    expect(goalSpanProblem("2026-12", null)).toBeNull();
+  });
+});
+
+describe("world zoom and terrain", () => {
+  it("keeps the point under the cursor still while zooming out", () => {
+    const before = { zoom: 1, x: 40, y: -20 };
+    const after = zoomAround(before, 300, 200, 0.5);
+    expect(after.zoom).toBe(0.5);
+    // The world point under (300, 200) is the same before and after.
+    expect((300 - after.x) / after.zoom).toBeCloseTo((300 - before.x) / before.zoom);
+    expect((200 - after.y) / after.zoom).toBeCloseTo((200 - before.y) / before.zoom);
+  });
+  it("stops zooming out at the limit", () => {
+    expect(zoomAround({ zoom: 1, x: 0, y: 0 }, 0, 0, 0.01).zoom).toBe(0.25);
+  });
+  it("stores strokes as whole points and draws a single point as a dot", () => {
+    expect(
+      encodeStroke([
+        { x: 1.4, y: 2.6 },
+        { x: 10, y: -3 },
+      ]),
+    ).toBe("1,3 10,-3");
+    expect(strokePath("1,3 10,-3")).toBe("M1,3 L10,-3");
+    expect(strokePath("5,5")).toBe("M5,5 L5,5");
+  });
+});

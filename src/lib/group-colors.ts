@@ -26,6 +26,24 @@ export const BLOB_BG = [
   "bg-blob-5",
 ] as const;
 
+export const TERRAIN_STROKE = [
+  "stroke-terrain-0",
+  "stroke-terrain-1",
+  "stroke-terrain-2",
+  "stroke-terrain-3",
+  "stroke-terrain-4",
+  "stroke-terrain-5",
+] as const;
+
+export const TERRAIN_BG = [
+  "bg-terrain-0",
+  "bg-terrain-1",
+  "bg-terrain-2",
+  "bg-terrain-3",
+  "bg-terrain-4",
+  "bg-terrain-5",
+] as const;
+
 export function pick<T>(list: readonly T[], index: number | null | undefined, fallback: T): T {
   if (index === null || index === undefined) return fallback;
   return list[index] ?? fallback;

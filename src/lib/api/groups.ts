@@ -34,7 +34,7 @@ export async function renameGroup(db: Db, id: string, name: string): Promise<voi
   if (error) fail("Could not rename the group", error);
 }
 
-/** Deleting a group keeps its people; they become ungrouped. */
+/** Deleting a group keeps its people; they go back to the orbit of support. */
 export async function deleteGroup(db: Db, id: string): Promise<void> {
   const { error } = await db.from("groups").delete().eq("id", id);
   if (error) fail("Could not delete the group", error);

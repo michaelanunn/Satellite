@@ -1,25 +1,45 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { emptyPerson } from "@/components/person-fields";
+import { PersonName, useOpenPerson } from "@/components/person-panel";
 import { RouteError, RouteNotFound } from "@/components/route-states";
+import { TransferLinks } from "@/components/transfer-links";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { createGroup, deleteGroup, renameGroup, setPersonGroup } from "@/lib/api/groups";
-import { createPerson } from "@/lib/api/people";
+import { createPerson, deletePerson } from "@/lib/api/people";
 import { ATTENTION_STATUSES, type Person } from "@/lib/core/types";
-import { GROUP_COLORS, type Group } from "@/lib/core/world";
+import { GROUP_COLORS, ORBIT_NAME, type Group } from "@/lib/core/world";
 import { NOTE_BG, pick } from "@/lib/group-colors";
 import { allPeopleQuery, groupsQuery } from "@/lib/queries";
 import { useRedact } from "@/hooks/use-redact";
 import { cn } from "@/lib/utils";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** What a dragged name carries, so nothing else dropped on a note is mistaken for a person. */
+const DRAG_TYPE = "application/x-satellite-person";
+
 export const Route = createFileRoute("/_authenticated/relationships")({
-  validateSearch: (s: Record<string, unknown>): { q?: string } => {
+  validateSearch: (s: Record<string, unknown>): { q?: string; person?: string } => {
     const q = s["q"];
-    return typeof q === "string" && q ? { q: q.slice(0, 80) } : {};
+    const person = s["person"];
+    return {
+      ...(typeof q === "string" && q ? { q: q.slice(0, 80) } : {}),
+      ...(typeof person === "string" && UUID.test(person) ? { person } : {}),
+    };
   },
   head: () => ({
     meta: [
@@ -44,7 +64,6 @@ export const Route = createFileRoute("/_authenticated/relationships")({
 const SUB_LINKS = [
   { to: "/queue", label: "Queue" },
   { to: "/audit", label: "Audit" },
-  { to: "/cards", label: "All cards" },
 ] as const;
 
 function RelationshipsPage() {
@@ -54,7 +73,21 @@ function RelationshipsPage() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const redact = useRedact();
+  const openPerson = useOpenPerson();
   const [newGroup, setNewGroup] = useState("");
+  const [deleting, setDeleting] = useState<Person | null>(null);
+
+  // An old card address lands here with ?person=…: open that page, then tidy the address.
+  const linked = search.person;
+  useEffect(() => {
+    if (!linked) return;
+    openPerson(linked);
+    void navigate({
+      to: ".",
+      search: (prev) => ({ ...(prev.q ? { q: prev.q } : {}) }),
+      replace: true,
+    });
+  }, [linked, openPerson, navigate]);
 
   const refresh = () =>
     Promise.all([
@@ -84,10 +117,24 @@ function RelationshipsPage() {
   const move = useMutation({
     mutationFn: (v: { personId: string; groupId: string | null }) =>
       setPersonGroup(supabase, v.personId, v.groupId),
-    onSuccess: refresh,
+    // The name jumps to its new note straight away; a failed save puts it back.
+    onMutate: (v) => {
+      queryClient.setQueryData(allPeopleQuery().queryKey, (old) =>
+        old?.map((p) => (p.id === v.personId ? { ...p, group_id: v.groupId } : p)),
+      );
+    },
+    onSettled: refresh,
     onError,
   });
-  /** A typed name joins the group: an existing person moves there, a new name gets a card. */
+  const removePerson = useMutation({
+    mutationFn: (id: string) => deletePerson(supabase, id),
+    onSuccess: async () => {
+      setDeleting(null);
+      await queryClient.invalidateQueries();
+    },
+    onError,
+  });
+  /** A typed name joins the group: an existing person moves there, a new name gets a page. */
   const addName = useMutation({
     mutationFn: async (v: { name: string; groupId: string | null }) => {
       const wanted = v.name.trim().toLowerCase();
@@ -110,7 +157,13 @@ function RelationshipsPage() {
   const shown = q ? people.filter((p) => p.name.toLowerCase().includes(q)) : people;
   const inGroup = (id: string | null) => shown.filter((p) => p.group_id === id);
   const known = new Set(groups.map((g) => g.id));
-  const loose = shown.filter((p) => p.group_id === null || !known.has(p.group_id));
+  const homeOf = (p: Person) => (p.group_id && known.has(p.group_id) ? p.group_id : null);
+  const loose = shown.filter((p) => homeOf(p) === null);
+
+  const dropOn = (groupId: string | null) => (personId: string) => {
+    const person = people.find((p) => p.id === personId);
+    if (person && homeOf(person) !== groupId) move.mutate({ personId, groupId });
+  };
 
   const onNewGroup = (e: FormEvent) => {
     e.preventDefault();
@@ -149,6 +202,7 @@ function RelationshipsPage() {
               {l.label}
             </Link>
           ))}
+          <TransferLinks />
           <Button asChild size="sm" className="h-7 px-2.5 text-xs">
             <Link to="/debrief">Debrief</Link>
           </Button>
@@ -166,7 +220,8 @@ function RelationshipsPage() {
             onRename={(name) => rename.mutate({ id: g.id, name })}
             onDelete={() => removeGroup.mutate(g.id)}
             onAdd={(name) => addName.mutate({ name, groupId: g.id })}
-            onRemove={(personId) => move.mutate({ personId, groupId: null })}
+            onRemove={(p) => move.mutate({ personId: p.id, groupId: null })}
+            onDropPerson={dropOn(g.id)}
           />
         ))}
         <Note
@@ -175,6 +230,8 @@ function RelationshipsPage() {
           people={loose}
           busy={addName.isPending}
           onAdd={(name) => addName.mutate({ name, groupId: null })}
+          onRemove={setDeleting}
+          onDropPerson={dropOn(null)}
         />
         <form onSubmit={onNewGroup} className="rounded-sm border border-dashed border-input p-2.5">
           <label
@@ -193,6 +250,32 @@ function RelationshipsPage() {
           />
         </form>
       </div>
+
+      <AlertDialog open={deleting !== null} onOpenChange={(o) => !o && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Remove {deleting ? redact.name(deleting.id, deleting.name) : "this person"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Their notes, their debrief log and their place in goals and the World go with them.
+              This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep them</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={removePerson.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (deleting) removePerson.mutate(deleting.id);
+              }}
+            >
+              {removePerson.isPending ? "Removing…" : "Remove"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -205,13 +288,26 @@ interface NoteProps {
   onAdd: (name: string) => void;
   onRename?: (name: string) => void;
   onDelete?: () => void;
-  onRemove?: (personId: string) => void;
+  /** The x next to a name: out of the group, or out of Satellite for the orbit note. */
+  onRemove: (person: Person) => void;
+  onDropPerson: (personId: string) => void;
 }
 
-function Note({ group, tilt, people, busy, onAdd, onRename, onDelete, onRemove }: NoteProps) {
+function Note({
+  group,
+  tilt,
+  people,
+  busy,
+  onAdd,
+  onRename,
+  onDelete,
+  onRemove,
+  onDropPerson,
+}: NoteProps) {
   const redact = useRedact();
   const [name, setName] = useState("");
-  const title = group ? group.name : "Ungrouped";
+  const [over, setOver] = useState(false);
+  const title = group ? group.name : ORBIT_NAME;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -219,14 +315,32 @@ function Note({ group, tilt, people, busy, onAdd, onRename, onDelete, onRemove }
     onAdd(name.trim());
     setName("");
   };
+  const carriesPerson = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE);
 
   return (
     <section
       aria-label={title}
+      onDragOver={(e) => {
+        if (!carriesPerson(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(e) => {
+        setOver(false);
+        const id = e.dataTransfer.getData(DRAG_TYPE);
+        if (!id) return;
+        e.preventDefault();
+        onDropPerson(id);
+      }}
       className={cn(
         "sticky-note p-2.5",
         group ? pick(NOTE_BG, group.color, "bg-secondary") : "bg-secondary",
         tilt,
+        over && "ring-2 ring-ring",
       )}
     >
       <div className="flex items-center gap-1">
@@ -264,27 +378,36 @@ function Note({ group, tilt, people, busy, onAdd, onRename, onDelete, onRemove }
       </div>
       <ul className="mt-1.5">
         {people.map((p) => (
-          <li key={p.id} className="flex items-center gap-1 leading-5">
-            <Link
-              to="/cards/$personId"
-              params={{ personId: p.id }}
+          <li
+            key={p.id}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData(DRAG_TYPE, p.id);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            className="flex cursor-grab items-center gap-1 leading-5 active:cursor-grabbing"
+          >
+            <PersonName
+              id={p.id}
+              name={p.name}
               className={cn(
                 "min-w-0 flex-1 truncate hover:underline",
                 ATTENTION_STATUSES.includes(p.status) && "text-foreground/55",
               )}
+            />
+            <button
+              type="button"
+              aria-label={
+                group
+                  ? `Remove ${redact.name(p.id, p.name)} from ${title}`
+                  : `Remove ${redact.name(p.id, p.name)} for good`
+              }
+              title={group ? `Back to ${ORBIT_NAME}` : "Remove this person"}
+              onClick={() => onRemove(p)}
+              className="rounded-sm p-0.5 text-foreground/40 hover:bg-background/30 hover:text-foreground"
             >
-              {redact.name(p.id, p.name)}
-            </Link>
-            {onRemove && (
-              <button
-                type="button"
-                aria-label={`Remove ${redact.name(p.id, p.name)} from ${title}`}
-                onClick={() => onRemove(p.id)}
-                className="rounded-sm p-0.5 text-foreground/40 hover:bg-background/30 hover:text-foreground"
-              >
-                <X className="size-3" />
-              </button>
-            )}
+              <X className="size-3" />
+            </button>
           </li>
         ))}
       </ul>

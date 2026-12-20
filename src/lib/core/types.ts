@@ -58,6 +58,8 @@ export const SUGGESTED_FRICTION_TAGS = [
   "disrespect",
 ] as const;
 
+export const PERSON_NOTES_MAX = 20000;
+
 /** Similarity (0-1) at or above which an existing card is flagged as a likely duplicate. */
 export const DUPLICATE_SCORE = 0.5;
 
@@ -75,6 +77,8 @@ export interface Person {
   group_id: string | null;
   /** Blob size on the World page, 1-10. */
   size: number;
+  /** Free-form notes on the person's page. */
+  notes: string;
   last_interaction_on: string | null;
   created_at: string;
   updated_at: string;
