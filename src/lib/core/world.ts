@@ -144,14 +144,6 @@ export function goalSpanProblem(start: string | null, end: string | null): strin
   return null;
 }
 
-/** Every month of the years around `year`, oldest first, for a month picker. */
-export function monthOptions(year: number, back = 3, ahead = 10): string[] {
-  const out: string[] = [];
-  for (let y = year - back; y <= year + ahead; y++)
-    for (let m = 1; m <= 12; m++) out.push(`${y}-${String(m).padStart(2, "0")}`);
-  return out;
-}
-
 /** Months offered for a goal's timeline: from `back` months before the given month, onwards. */
 export function timelineMonths(year: number, month: number, back = 6, count = 126): string[] {
   const out: string[] = [];
@@ -241,17 +233,13 @@ export function placeClusters(
   let y = gap;
   let rowHeight = 0;
   for (const item of items) {
-    const kept = saved.get(item.key);
-    if (kept) {
-      out.set(item.key, kept);
-      continue;
-    }
     if (x > gap && x + item.size > width - gap) {
       x = gap;
       y += rowHeight + CLUSTER_LABEL + gap;
       rowHeight = 0;
     }
-    out.set(item.key, { x, y });
+    // A dragged circle still keeps its slot in the rows, so moving one never shifts the others.
+    out.set(item.key, saved.get(item.key) ?? { x, y });
     x += item.size + gap;
     rowHeight = Math.max(rowHeight, item.size);
   }

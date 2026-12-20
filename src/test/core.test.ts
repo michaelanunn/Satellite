@@ -295,7 +295,7 @@ describe("world circles", () => {
     );
     expect(placed.get("b")).toEqual({ x: -500, y: 900 });
     expect(placed.get("a")).toEqual({ x: 50, y: 50 });
-    // "c" takes the next free place in the row, as if "b" were not there.
-    expect(placed.get("c")).toEqual({ x: 400, y: 50 });
+    // "c" stays where it would be if "b" had never been dragged: the start of the next row.
+    expect(placed.get("c")).toEqual({ x: 50, y: 440 });
   });
 });

@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useBlocker } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { EmojiField } from "@/components/emoji-field";
@@ -65,6 +65,17 @@ function GoalsPage() {
   const redact = useRedact();
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
   const byId = new Map(people.map((p) => [p.id, p]));
+  // The goal page does not block the rest of the screen, so leaving it with unsaved
+  // changes asks first instead of dropping them.
+  const dirty = useRef(false);
+  const keepEdits = () =>
+    dirty.current && !window.confirm("This goal has changes you haven't saved. Discard them?");
+  const edit = (next: Goal | "new" | null) => {
+    if (next !== editing && keepEdits()) return;
+    dirty.current = false;
+    setEditing(next);
+  };
+  useBlocker({ shouldBlockFn: keepEdits, enableBeforeUnload: () => dirty.current });
 
   const remove = useMutation({
     mutationFn: (id: string) => deleteGoal(supabase, id),
@@ -75,7 +86,7 @@ function GoalsPage() {
   return (
     <>
       <PageHeader title="Goals" lead="Dreams I have, and who I'm building them with.">
-        <Button onClick={() => setEditing("new")}>
+        <Button onClick={() => edit("new")}>
           <Plus />
           New goal
         </Button>
@@ -101,7 +112,7 @@ function GoalsPage() {
                   <h2 className="font-display text-xl leading-tight break-words">
                     <button
                       type="button"
-                      onClick={() => setEditing(g)}
+                      onClick={() => edit(g)}
                       className="cursor-pointer text-left underline-offset-4 hover:underline"
                     >
                       {g.title}
@@ -139,7 +150,7 @@ function GoalsPage() {
                     size="icon"
                     className="size-7"
                     aria-label={`Edit ${g.title}`}
-                    onClick={() => setEditing(g)}
+                    onClick={() => edit(g)}
                   >
                     <Pencil />
                   </Button>
@@ -159,7 +170,16 @@ function GoalsPage() {
         </ul>
       )}
 
-      <GoalPage target={editing} people={people} onClose={() => setEditing(null)} />
+      <GoalPage
+        target={editing}
+        people={people}
+        dirty={dirty}
+        onClose={() => edit(null)}
+        onSaved={() => {
+          dirty.current = false;
+          setEditing(null);
+        }}
+      />
     </>
   );
 }
@@ -167,11 +187,16 @@ function GoalsPage() {
 function GoalPage({
   target,
   people,
+  dirty,
   onClose,
+  onSaved,
 }: {
   target: Goal | "new" | null;
   people: Person[];
+  /** Kept true while the page holds changes that are not saved. */
+  dirty: RefObject<boolean>;
   onClose: () => void;
+  onSaved: () => void;
 }) {
   const queryClient = useQueryClient();
   const redact = useRedact();
@@ -183,6 +208,9 @@ function GoalPage({
   const [start, setStart] = useState<string | null>(null);
   const [end, setEnd] = useState<string | null>(null);
   const spanProblem = goalSpanProblem(start, end);
+  const [opened, setOpened] = useState("");
+  const current = JSON.stringify([title, icon, notes, withNames, start, end]);
+  dirty.current = target !== null && opened !== "" && opened !== current;
 
   useEffect(() => {
     if (target === null) return;
@@ -196,6 +224,16 @@ function GoalPage({
       return p ? [p.name] : [];
     });
     setWithNames(names.join(", "));
+    setOpened(
+      JSON.stringify([
+        goal?.title ?? "",
+        goal?.icon ?? GOAL_ICON_DEFAULT,
+        goal?.notes ?? "",
+        names.join(", "),
+        goal?.start_month ?? null,
+        goal?.end_month ?? null,
+      ]),
+    );
     // Prefill only when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
@@ -233,7 +271,7 @@ function GoalPage({
         queryClient.invalidateQueries({ queryKey: ["people"] }),
       ]);
       toast.success(goal ? "Goal saved" : "Goal added");
-      onClose();
+      onSaved();
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save the goal"),
   });
