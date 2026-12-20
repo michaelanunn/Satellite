@@ -524,7 +524,16 @@ function WorldPage() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target instanceof HTMLElement ? e.target : null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-      if (e.key === "Enter" && toolOn.current && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Enter on a person's dot or inside an open page keeps its usual meaning there.
+      const ownEnter = el?.closest('[role="dialog"], [data-testid="world-viewport"] button');
+      if (
+        e.key === "Enter" &&
+        toolOn.current &&
+        !ownEnter &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
         e.preventDefault();
         setBrush(null);
         setDecorating(false);
