@@ -1,13 +1,50 @@
-# Satellite: Track relationships, Goals, Finance and self.
+# Satellite 
+
+personal relationship management website.
 
 
 
 
+## Local Usage
+
+#### Optional step : never downloaded node
+
+On Mac: 
+
+step 1: download node via bash
+```sh 
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+```
+
+step 2: verify download via zsh
+```sh
+command -v nvm
+```
+Verification: prints 'nvm'.
+
+step 3: Install  LTS via zsh and set as default
+```sh
+nvm install --lts
+```
+```sh
+nvm alias default 'lts/*'
+```
 
 
+step 4: verify that node is installed
+```sh
+node -v && npm -v
 
+```
 
-Try it locally!
+step 5: verify working directory
+```sh
+pwd
+```
+or cd <repository-name>
+#### How to run the website locally
+
+via bash, run:
 
 ```sh
 git clone <this-repository-url>
@@ -17,7 +54,7 @@ npm run dev
 ```
 
 
-# Features v1.2.
+## Features V. 1.2
 Log-in with your google account
 
 #### 1/6 : Home page
@@ -57,4 +94,4 @@ inspired by Bill Clinton's index cards, it is said he logged all people's names,
 
 
 ## Purpose of site
-Make it easier to keep track of everyone you meet, and to have more intentional relationships. Live more intentionally through the accoountability of your habits.
+Keep track of the people you meet, habits, and projects.
