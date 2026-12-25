@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { lovable } from "@/integrations/lovable";
+import { signInWithGoogle } from "@/integrations/lovable";
 
 export function GoogleButton({ onSignedIn }: { onSignedIn: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -8,9 +8,7 @@ export function GoogleButton({ onSignedIn }: { onSignedIn: () => void }) {
   const signIn = async () => {
     setBusy(true);
     try {
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
-      });
+      const result = await signInWithGoogle("/home");
       if (result.error) {
         toast.error("Google sign-in didn't complete. Please try again.");
         return;

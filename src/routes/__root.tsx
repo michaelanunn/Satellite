@@ -139,6 +139,8 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
+    // Exchange the OAuth callback (`?code=` / hash tokens) and restore any stored session.
+    void supabase.auth.getSession();
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();

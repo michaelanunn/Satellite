@@ -36,6 +36,10 @@ function Landing() {
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) navigate({ to: "/home", replace: true });
     });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) navigate({ to: "/home", replace: true });
+    });
+    return () => data.subscription.unsubscribe();
   }, [navigate]);
 
   return (
