@@ -42,6 +42,7 @@ export interface Goal {
   /** The owner's own picture for the goal, shown as a circle instead of the emoji. */
   image_path: string | null;
   image_url: string | null;
+  created_at: string;
 }
 
 export interface GoalInput {

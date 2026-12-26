@@ -4,6 +4,7 @@ import { cardsToMarkdown, parseCardsMarkdown, type CardExport } from "@/lib/core
 import { buildWarnings } from "@/lib/core/patterns";
 import { aliasFor, maskText } from "@/lib/core/redact";
 import { clampEnergy, normalizeTags } from "@/lib/core/types";
+import { shiftDay, shiftWeek, weekDates } from "@/lib/core/quantified-self";
 
 describe("pattern warnings", () => {
   const base = {
@@ -280,6 +281,7 @@ describe("world circles", () => {
       ring: 0,
       image_path: null,
       image_url: null,
+      created_at: "2026-01-01T00:00:00.000Z",
     };
     const on = peopleOnProjects([goal]);
     expect(on.has("carl")).toBe(true);
@@ -331,6 +333,23 @@ describe("goal timeline quick typing", () => {
     expect(months.filter((m) => monthMatches(m, "dec"))).toEqual(["2026-12", "2027-12"]);
     expect(months.filter((m) => monthMatches(m, "Dec 27"))).toEqual(["2027-12"]);
     expect(months.filter((m) => monthMatches(m, ""))).toEqual(months);
+  });
+});
+
+describe("quantified self week", () => {
+  it("starts the week on Monday and shifts by seven days", () => {
+    expect(weekDates("2026-12-25")).toEqual([
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+      "2026-12-26",
+      "2026-12-27",
+    ]);
+    expect(shiftWeek("2026-12-25", 1)).toBe("2027-01-01");
+    expect(shiftDay("2026-12-25", 1)).toBe("2026-12-26");
+    expect(shiftDay("2026-12-31", 1)).toBe("2027-01-01");
   });
 });
 

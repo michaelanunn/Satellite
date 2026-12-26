@@ -9,8 +9,9 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Maximize, Minus, Paintbrush, Plus, Sparkles, Undo2 } from "lucide-react";
+import { Circle, Maximize, Minus, Paintbrush, Plus, Undo2 } from "lucide-react";
 import { toast } from "sonner";
+import { CardFilter } from "@/components/card-filter";
 import { GoalIcon } from "@/components/goal-icon";
 import { useOpenPerson } from "@/components/person-panel";
 import { RouteError, RouteNotFound } from "@/components/route-states";
@@ -118,6 +119,18 @@ const NEUTRAL_BLOB = "bg-muted-foreground";
 const PINCH_INTENSITY = 0.012;
 const ZOOM_STEP = 1.6;
 const DEFAULT_BRUSH: Brush = { color: 0, width: TERRAIN_WIDTHS[1] };
+const WORLD_HIDDEN_KEY = "satellite-world-hidden-v1";
+
+function readWorldHidden(): string[] {
+  try {
+    const raw = localStorage.getItem(WORLD_HIDDEN_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 function WorldPage() {
   const { data: people } = useSuspenseQuery(allPeopleQuery());
@@ -131,6 +144,16 @@ function WorldPage() {
   const redact = useRedact();
   const openPerson = useOpenPerson();
   const [dropId, setDropId] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<string[]>(() =>
+    typeof localStorage === "undefined" ? [] : readWorldHidden(),
+  );
+  const setClusterHidden = (key: string, show: boolean) => {
+    setHidden((prev) => {
+      const next = show ? prev.filter((item) => item !== key) : [...new Set([...prev, key])];
+      localStorage.setItem(WORLD_HIDDEN_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
 
   const groupById = new Map(groups.map((g) => [g.id, g]));
   const personById = new Map(people.map((p) => [p.id, p]));
@@ -242,7 +265,7 @@ function WorldPage() {
       const person = personById.get(v.personId);
       const goal = goals.find((g) => g.id === v.join);
       if (person && goal)
-        toast.success(`${redact.name(person.id, person.name)} joined ${goal.title}`);
+        toast.success(`${redact.name(person.id, person.name)} joined ${redact.title(goal.title)}`);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["goals"] }),
     onError,
@@ -298,10 +321,10 @@ function WorldPage() {
   };
 
   // --- Circles: where each one sits, and dragging them around -------------------------------
-  const clusters = [
+  const allClusters = [
     ...goals.map((g) => ({
       key: `goal:${g.id}`,
-      label: g.title,
+      label: redact.title(g.title),
       icon: g.icon,
       imageUrl: g.image_url,
       goalId: g.id,
@@ -315,7 +338,7 @@ function WorldPage() {
     })),
     ...groups.map((g) => ({
       key: `group:${g.id}`,
-      label: g.name,
+      label: redact.title(g.name),
       icon: undefined,
       imageUrl: null,
       goalId: undefined,
@@ -329,7 +352,7 @@ function WorldPage() {
       ? [
           {
             key: "group:",
-            label: settings.orbit_name,
+            label: redact.title(settings.orbit_name),
             icon: undefined,
             imageUrl: null,
             goalId: undefined,
@@ -340,7 +363,10 @@ function WorldPage() {
           },
         ]
       : []),
-  ].map((c) => ({ ...c, size: clusterLayout(c.members.length, Boolean(c.icon)).size }));
+  ];
+  const clusters = allClusters
+    .filter((c) => !hidden.includes(c.key))
+    .map((c) => ({ ...c, size: clusterLayout(c.members.length, Boolean(c.icon)).size }));
   const placed = placeClusters(
     clusters,
     new Map(spots.map((sp) => [sp.key, { x: sp.x, y: sp.y }])),
@@ -727,9 +753,11 @@ function WorldPage() {
         </div>
         <Button
           variant={brush ? "default" : "outline"}
-          size="sm"
-          className="h-8"
+          size="icon"
+          className="size-8"
           aria-pressed={brush !== null}
+          aria-label={brush ? "Done painting" : "Paint terrain"}
+          title={brush ? "Done painting" : "Paint terrain"}
           onClick={() => {
             setBrush((b) => (b ? null : DEFAULT_BRUSH));
             setDecorating(false);
@@ -737,13 +765,13 @@ function WorldPage() {
           }}
         >
           <Paintbrush />
-          {brush ? "Done painting" : "Paint terrain"}
         </Button>
         <Button
           variant={decorating ? "default" : "outline"}
-          size="sm"
-          className="h-8"
+          size="icon"
+          className="size-8"
           aria-pressed={decorating}
+          aria-label={decorating ? "Done with rings" : "Rings"}
           title="Tap a circle or a person to change its ring"
           onClick={() => {
             setDecorating((d) => !d);
@@ -751,9 +779,16 @@ function WorldPage() {
             setConfirmClear(false);
           }}
         >
-          <Sparkles />
-          {decorating ? "Done with rings" : "Rings"}
+          <Circle />
         </Button>
+        <div className="flex size-8 items-center justify-center rounded-md border border-input bg-background">
+          <CardFilter
+            label="Filter world circles"
+            items={allClusters.map((cluster) => ({ id: cluster.key, name: cluster.label }))}
+            hidden={hidden}
+            onChange={setClusterHidden}
+          />
+        </div>
         {decorating && (
           <span className="px-1 text-xs text-muted-foreground">
             Tap a circle or a person to change its ring

@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { GripVertical, Plus, X } from "lucide-react";
+import { GripVertical, Palette, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAutosave } from "@/hooks/use-autosave";
 import { useRedact } from "@/hooks/use-redact";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +11,7 @@ import {
   deleteGoalThought,
   moveGoalThought,
   setGoalThoughtBody,
+  setGoalThoughtColor,
 } from "@/lib/api/goal-thoughts";
 import { GOAL_THOUGHT_MAX, positionAfterDrop, type GoalThought } from "@/lib/core/home";
 import { NOTE_BG, noteInk, pick } from "@/lib/group-colors";
@@ -46,17 +48,27 @@ export function GoalThoughtWall() {
     onSuccess: refresh,
     onError,
   });
+  const recolor = useMutation({
+    mutationFn: (v: { id: string; color: number }) => setGoalThoughtColor(supabase, v.id, v.color),
+    onMutate: (v) =>
+      queryClient.setQueryData(goalThoughtsQuery().queryKey, (old) =>
+        old?.map((note) => (note.id === v.id ? { ...note, color: v.color } : note)),
+      ),
+    onSettled: refresh,
+    onError,
+  });
   return (
-    <section aria-label="Goal thoughts" className="mt-12 border-t border-border pt-5">
+    <section aria-label="Sticky note wall" className="mt-12 border-t border-border pt-5">
       <div className="mb-5 flex items-center justify-between">
-        <h2 className="text-xs font-medium text-muted-foreground">Thoughts</h2>
+        <h2 className="font-display text-xl tracking-tight">Sticky note wall</h2>
         <button
           type="button"
+          aria-label="New thought"
           disabled={add.isPending || redact.on}
           onClick={() => add.mutate()}
-          className="flex items-center gap-1 rounded-sm px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="rounded-sm p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          <Plus className="size-3.5" /> New thought
+          <Plus className="size-4" />
         </button>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] items-start gap-5">
@@ -74,7 +86,12 @@ export function GoalThoughtWall() {
               if (position !== null) move.mutate({ id, position });
             }}
           >
-            <ThoughtNote note={n} i={i} onDelete={() => remove.mutate(n.id)} />
+            <ThoughtNote
+              note={n}
+              i={i}
+              onDelete={() => remove.mutate(n.id)}
+              onColor={(color) => recolor.mutate({ id: n.id, color })}
+            />
           </div>
         ))}
       </div>
@@ -86,10 +103,12 @@ function ThoughtNote({
   note,
   i,
   onDelete,
+  onColor,
 }: {
   note: GoalThought;
   i: number;
   onDelete: () => void;
+  onColor: (color: number) => void;
 }) {
   const queryClient = useQueryClient();
   const redact = useRedact();
@@ -120,18 +139,52 @@ function ThoughtNote({
         >
           <GripVertical className="size-3.5" />
         </span>
-        <button
-          type="button"
-          aria-label={`Delete thought ${i + 1}`}
-          disabled={redact.on}
-          onClick={() => {
-            // Finish the last edit before deleting, so a close-save never restores a deleted note.
-            void flush().then(onDelete);
-          }}
-          className="text-foreground/40 hover:text-foreground"
-        >
-          <X className="size-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label={`Change colour of thought ${i + 1}`}
+                title="Change colour"
+                disabled={redact.on}
+                className="text-foreground/40 hover:text-foreground disabled:opacity-50"
+              >
+                <Palette className="size-3.5" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-auto p-2">
+              <div role="radiogroup" aria-label="Note colour" className="grid grid-cols-6 gap-1.5">
+                {NOTE_BG.map((bg, color) => (
+                  <button
+                    key={bg}
+                    type="button"
+                    role="radio"
+                    aria-checked={note.color === color}
+                    aria-label={`Colour ${color + 1}`}
+                    onClick={() => onColor(color)}
+                    className={cn(
+                      "size-6 rounded-full border-2",
+                      bg,
+                      note.color === color ? "border-foreground" : "border-transparent",
+                    )}
+                  />
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+          <button
+            type="button"
+            aria-label={`Delete thought ${i + 1}`}
+            disabled={redact.on}
+            onClick={() => {
+              // Finish the last edit before deleting, so a close-save never restores a deleted note.
+              void flush().then(onDelete);
+            }}
+            className="text-foreground/40 hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
       </div>
       {redact.on ? (
         <p className="text-sm">{redact.text(note.body)}</p>
@@ -145,7 +198,7 @@ function ThoughtNote({
             change(e.target.value);
           }}
           onBlur={() => void flush()}
-          placeholder="A thought about your goals…"
+          placeholder="A thought about your projects…"
           className="min-h-28 w-full resize-y bg-transparent text-sm leading-6 outline-hidden placeholder:text-foreground/45"
         />
       )}

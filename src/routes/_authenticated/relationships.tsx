@@ -247,7 +247,8 @@ function RelationshipsPage() {
   }, [addName.isPending, undoName]);
 
   // The private view hides names, so a typed name neither shows nor filters while it is on.
-  const q = redact.on ? "" : (search.q ?? "").trim().toLowerCase();
+  const q = (search.q ?? "").trim().toLowerCase();
+  const filteringPeople = Boolean(q);
   const shown = q ? people.filter((p) => p.name.toLowerCase().includes(q)) : people;
   const inGroup = (id: string | null) => shown.filter((p) => p.group_id === id);
   const known = new Set(groups.map((g) => g.id));
@@ -287,16 +288,15 @@ function RelationshipsPage() {
         <h1 className="font-display text-xl tracking-tight">Relationships</h1>
         <span
           className="font-mono text-muted-foreground"
-          aria-label={`${people.length} ${people.length === 1 ? "person" : "people"}`}
+          aria-label={`${shown.length} ${shown.length === 1 ? "person" : "people"}`}
         >
-          {people.length}
+          {shown.length}
         </span>
         <input
           type="search"
           aria-label="Search"
           placeholder="Search"
-          value={redact.on ? "" : (search.q ?? "")}
-          disabled={redact.on}
+          value={search.q ?? ""}
           onChange={(e) =>
             navigate({
               to: ".",
@@ -311,7 +311,7 @@ function RelationshipsPage() {
             label="Filter relationship cards"
             items={noteKeys.map((key) => ({
               id: key,
-              name: redact.text(groups.find((g) => g.id === key)?.name ?? settings.orbit_name),
+              name: redact.title(groups.find((g) => g.id === key)?.name ?? settings.orbit_name),
             }))}
             hidden={settings.hidden_notes}
             onChange={(key, show) =>
@@ -339,6 +339,11 @@ function RelationshipsPage() {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-start gap-4">
         {noteKeys
           .filter((key) => !settings.hidden_notes.includes(key))
+          .filter((key) => {
+            if (!filteringPeople) return true;
+            if (key === ORBIT_KEY) return loose.length > 0;
+            return inGroup(key).length > 0;
+          })
           .map((key, i) => {
             const g = groups.find((x) => x.id === key);
             const tilt = i % 2 === 0 ? "-rotate-[0.6deg]" : "rotate-[0.5deg]";
@@ -346,14 +351,16 @@ function RelationshipsPage() {
               <Note
                 key={key}
                 noteKey={key}
-                title={g.name}
-                orbitName={settings.orbit_name}
+                title={redact.title(g.name)}
+                orbitName={redact.title(settings.orbit_name)}
                 group={g}
                 tilt={tilt}
                 people={inGroup(g.id)}
                 busy={addName.isPending}
                 onOpenDescription={() => openDescription(g.id)}
-                onRename={(name) => rename.mutate({ id: g.id, name })}
+                {...(redact.on
+                  ? {}
+                  : { onRename: (name: string) => rename.mutate({ id: g.id, name }) })}
                 onColor={(color) => recolor.mutate({ id: g.id, color })}
                 onDelete={() => removeGroup.mutate(g.id)}
                 onAdd={(name) => addName.mutate({ name, groupId: g.id })}
@@ -365,14 +372,16 @@ function RelationshipsPage() {
               <Note
                 key={key}
                 noteKey={key}
-                title={settings.orbit_name}
-                orbitName={settings.orbit_name}
+                title={redact.title(settings.orbit_name)}
+                orbitName={redact.title(settings.orbit_name)}
                 group={null}
                 tilt={tilt}
                 people={loose}
                 busy={addName.isPending}
                 onOpenDescription={() => openDescription(ORBIT_KEY)}
-                onRename={(name) => saveSetting.mutate({ orbit_name: name })}
+                {...(redact.on
+                  ? {}
+                  : { onRename: (name: string) => saveSetting.mutate({ orbit_name: name }) })}
                 onAdd={(name) => addName.mutate({ name, groupId: null })}
                 onRemove={(p) => removePerson.mutate(p)}
                 onDropPerson={dropOn(null)}

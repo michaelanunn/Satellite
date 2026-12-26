@@ -116,6 +116,131 @@ export type Database = {
         }
         Relationships: []
       }
+      economy_entries: {
+        Row: {
+          amount: number
+          created_at: string
+          goal_id: string | null
+          id: string
+          kind: string
+          month: string
+          note: string
+          source: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          goal_id?: string | null
+          id?: string
+          kind: string
+          month: string
+          note?: string
+          source?: string
+          user_id?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          goal_id?: string | null
+          id?: string
+          kind?: string
+          month?: string
+          note?: string
+          source?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "economy_entries_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "goals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      economy_profile: {
+        Row: {
+          age: number
+          first_year: number
+          past_notes: string
+          setup_done: boolean
+          starting_cash: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          age?: number
+          first_year: number
+          past_notes?: string
+          setup_done?: boolean
+          starting_cash?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          age?: number
+          first_year?: number
+          past_notes?: string
+          setup_done?: boolean
+          starting_cash?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      economy_spans: {
+        Row: {
+          color: number
+          created_at: string
+          end_month: string
+          goal_id: string | null
+          id: string
+          layer: number
+          person_id: string | null
+          start_month: string
+          user_id: string
+        }
+        Insert: {
+          color?: number
+          created_at?: string
+          end_month: string
+          goal_id?: string | null
+          id?: string
+          layer?: number
+          person_id?: string | null
+          start_month: string
+          user_id?: string
+        }
+        Update: {
+          color?: number
+          created_at?: string
+          end_month?: string
+          goal_id?: string | null
+          id?: string
+          layer?: number
+          person_id?: string | null
+          start_month?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "economy_spans_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "goals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "economy_spans_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       goals: {
         Row: {
           created_at: string

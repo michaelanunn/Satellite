@@ -15,8 +15,12 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
 import { Route as AuthenticatedDebriefRouteImport } from './routes/_authenticated/debrief'
+import { Route as AuthenticatedEconomicsRouteImport } from './routes/_authenticated/economics'
 import { Route as AuthenticatedGoalsRouteImport } from './routes/_authenticated/goals'
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
+import { Route as AuthenticatedImageryRouteImport } from './routes/_authenticated/imagery'
+import { Route as AuthenticatedProjectsRouteImport } from './routes/_authenticated/projects'
+import { Route as AuthenticatedQuantifiedSelfRouteImport } from './routes/_authenticated/quantified-self'
 import { Route as AuthenticatedQueueRouteImport } from './routes/_authenticated/queue'
 import { Route as AuthenticatedRelationshipsRouteImport } from './routes/_authenticated/relationships'
 import { Route as AuthenticatedWorldRouteImport } from './routes/_authenticated/world'
@@ -52,6 +56,11 @@ const AuthenticatedDebriefRoute = AuthenticatedDebriefRouteImport.update({
   path: '/debrief',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedEconomicsRoute = AuthenticatedEconomicsRouteImport.update({
+  id: '/economics',
+  path: '/economics',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedGoalsRoute = AuthenticatedGoalsRouteImport.update({
   id: '/goals',
   path: '/goals',
@@ -62,6 +71,22 @@ const AuthenticatedHomeRoute = AuthenticatedHomeRouteImport.update({
   path: '/home',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedImageryRoute = AuthenticatedImageryRouteImport.update({
+  id: '/imagery',
+  path: '/imagery',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedProjectsRoute = AuthenticatedProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedQuantifiedSelfRoute =
+  AuthenticatedQuantifiedSelfRouteImport.update({
+    id: '/quantified-self',
+    path: '/quantified-self',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedQueueRoute = AuthenticatedQueueRouteImport.update({
   id: '/queue',
   path: '/queue',
@@ -96,8 +121,12 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/debrief': typeof AuthenticatedDebriefRoute
+  '/economics': typeof AuthenticatedEconomicsRoute
   '/goals': typeof AuthenticatedGoalsRoute
   '/home': typeof AuthenticatedHomeRoute
+  '/imagery': typeof AuthenticatedImageryRoute
+  '/projects': typeof AuthenticatedProjectsRoute
+  '/quantified-self': typeof AuthenticatedQuantifiedSelfRoute
   '/queue': typeof AuthenticatedQueueRoute
   '/relationships': typeof AuthenticatedRelationshipsRoute
   '/world': typeof AuthenticatedWorldRoute
@@ -110,8 +139,12 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/debrief': typeof AuthenticatedDebriefRoute
+  '/economics': typeof AuthenticatedEconomicsRoute
   '/goals': typeof AuthenticatedGoalsRoute
   '/home': typeof AuthenticatedHomeRoute
+  '/imagery': typeof AuthenticatedImageryRoute
+  '/projects': typeof AuthenticatedProjectsRoute
+  '/quantified-self': typeof AuthenticatedQuantifiedSelfRoute
   '/queue': typeof AuthenticatedQueueRoute
   '/relationships': typeof AuthenticatedRelationshipsRoute
   '/world': typeof AuthenticatedWorldRoute
@@ -126,8 +159,12 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/debrief': typeof AuthenticatedDebriefRoute
+  '/_authenticated/economics': typeof AuthenticatedEconomicsRoute
   '/_authenticated/goals': typeof AuthenticatedGoalsRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
+  '/_authenticated/imagery': typeof AuthenticatedImageryRoute
+  '/_authenticated/projects': typeof AuthenticatedProjectsRoute
+  '/_authenticated/quantified-self': typeof AuthenticatedQuantifiedSelfRoute
   '/_authenticated/queue': typeof AuthenticatedQueueRoute
   '/_authenticated/relationships': typeof AuthenticatedRelationshipsRoute
   '/_authenticated/world': typeof AuthenticatedWorldRoute
@@ -142,8 +179,12 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/audit'
     | '/debrief'
+    | '/economics'
     | '/goals'
     | '/home'
+    | '/imagery'
+    | '/projects'
+    | '/quantified-self'
     | '/queue'
     | '/relationships'
     | '/world'
@@ -156,8 +197,12 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/audit'
     | '/debrief'
+    | '/economics'
     | '/goals'
     | '/home'
+    | '/imagery'
+    | '/projects'
+    | '/quantified-self'
     | '/queue'
     | '/relationships'
     | '/world'
@@ -171,8 +216,12 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_authenticated/audit'
     | '/_authenticated/debrief'
+    | '/_authenticated/economics'
     | '/_authenticated/goals'
     | '/_authenticated/home'
+    | '/_authenticated/imagery'
+    | '/_authenticated/projects'
+    | '/_authenticated/quantified-self'
     | '/_authenticated/queue'
     | '/_authenticated/relationships'
     | '/_authenticated/world'
@@ -231,6 +280,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDebriefRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/economics': {
+      id: '/_authenticated/economics'
+      path: '/economics'
+      fullPath: '/economics'
+      preLoaderRoute: typeof AuthenticatedEconomicsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/goals': {
       id: '/_authenticated/goals'
       path: '/goals'
@@ -243,6 +299,27 @@ declare module '@tanstack/react-router' {
       path: '/home'
       fullPath: '/home'
       preLoaderRoute: typeof AuthenticatedHomeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/imagery': {
+      id: '/_authenticated/imagery'
+      path: '/imagery'
+      fullPath: '/imagery'
+      preLoaderRoute: typeof AuthenticatedImageryRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/projects': {
+      id: '/_authenticated/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof AuthenticatedProjectsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/quantified-self': {
+      id: '/_authenticated/quantified-self'
+      path: '/quantified-self'
+      fullPath: '/quantified-self'
+      preLoaderRoute: typeof AuthenticatedQuantifiedSelfRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/queue': {
@@ -286,8 +363,12 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
   AuthenticatedDebriefRoute: typeof AuthenticatedDebriefRoute
+  AuthenticatedEconomicsRoute: typeof AuthenticatedEconomicsRoute
   AuthenticatedGoalsRoute: typeof AuthenticatedGoalsRoute
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
+  AuthenticatedImageryRoute: typeof AuthenticatedImageryRoute
+  AuthenticatedProjectsRoute: typeof AuthenticatedProjectsRoute
+  AuthenticatedQuantifiedSelfRoute: typeof AuthenticatedQuantifiedSelfRoute
   AuthenticatedQueueRoute: typeof AuthenticatedQueueRoute
   AuthenticatedRelationshipsRoute: typeof AuthenticatedRelationshipsRoute
   AuthenticatedWorldRoute: typeof AuthenticatedWorldRoute
@@ -298,8 +379,12 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
   AuthenticatedDebriefRoute: AuthenticatedDebriefRoute,
+  AuthenticatedEconomicsRoute: AuthenticatedEconomicsRoute,
   AuthenticatedGoalsRoute: AuthenticatedGoalsRoute,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
+  AuthenticatedImageryRoute: AuthenticatedImageryRoute,
+  AuthenticatedProjectsRoute: AuthenticatedProjectsRoute,
+  AuthenticatedQuantifiedSelfRoute: AuthenticatedQuantifiedSelfRoute,
   AuthenticatedQueueRoute: AuthenticatedQueueRoute,
   AuthenticatedRelationshipsRoute: AuthenticatedRelationshipsRoute,
   AuthenticatedWorldRoute: AuthenticatedWorldRoute,

@@ -30,3 +30,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+
+# added by micha on 12-25-2026
+tbd.md
+agents.md
+

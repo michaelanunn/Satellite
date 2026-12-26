@@ -7,15 +7,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { aliasFor, maskText } from "@/lib/core/redact";
+import { maskText } from "@/lib/core/redact";
 
 interface RedactState {
   on: boolean;
   toggle: () => void;
-  /** A person's name, or a stable alias while the private view is on. */
+  /** A person's name. Private view keeps names visible. */
   name: (id: string, real: string) => string;
   /** Free text (notes, handles, cities, tags), masked while the private view is on. */
   text: (real: string) => string;
+  /** A relationship group title, shown as dots while the private view is on. */
+  title: (real: string) => string;
 }
 
 const RedactContext = createContext<RedactState | null>(null);
@@ -39,8 +41,9 @@ export function RedactProvider({ children }: { children: ReactNode }) {
     () => ({
       on,
       toggle,
-      name: (id, real) => (on ? aliasFor(id) : real),
+      name: (_id, real) => real,
       text: (real) => (on ? maskText(real) : real),
+      title: (real) => (on ? "••••" : real),
     }),
     [on, toggle],
   );

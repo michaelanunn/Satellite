@@ -12,6 +12,12 @@ import {
   searchPeople,
 } from "@/lib/api/people";
 import { listGoals } from "@/lib/api/goals";
+import {
+  economicsBackend,
+  loadEconomyEntries,
+  loadEconomyProfile,
+  loadEconomySpans,
+} from "@/lib/economics-store";
 import { listConnections, listGroups } from "@/lib/api/groups";
 import { listGoalThoughts } from "@/lib/api/goal-thoughts";
 import { listQuotes } from "@/lib/api/quotes";
@@ -87,6 +93,18 @@ export const goalThoughtsQuery = () =>
   queryOptions({ queryKey: ["goal-thoughts"], queryFn: () => listGoalThoughts(supabase) });
 
 /** Read fresh each time the notes page opens, so the editor never starts from an old copy. */
+export const economyEntriesQuery = () =>
+  queryOptions({ queryKey: ["economics", "entries"], queryFn: loadEconomyEntries });
+
+export const economySpansQuery = () =>
+  queryOptions({ queryKey: ["economics", "spans"], queryFn: loadEconomySpans });
+
+export const economicsBackendQuery = () =>
+  queryOptions({ queryKey: ["economics", "backend"], queryFn: economicsBackend });
+
+export const economyProfileQuery = () =>
+  queryOptions({ queryKey: ["economics", "profile"], queryFn: loadEconomyProfile });
+
 export const notesDocQuery = () =>
   queryOptions({
     queryKey: ["notes-doc"],

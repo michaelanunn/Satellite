@@ -272,6 +272,33 @@
   box-shadow: 0 10px 14px -10px oklch(0 0 0 / 70%);
 }
 
+/* Slime on a year ring wobbles a little and keeps a wet highlight. */
+@keyframes slime-wobble {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1, 1);
+  }
+  35% {
+    transform: translate(0.8px, 1.6px) scale(1.03, 0.97);
+  }
+  70% {
+    transform: translate(-0.7px, 0.6px) scale(0.98, 1.04);
+  }
+}
+
+.slime-blob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: slime-wobble 3.4s ease-in-out infinite;
+  filter: saturate(1.18) brightness(1.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slime-blob {
+    animation: none;
+  }
+}
+
 /* People blobs drift a little in place, like something alive under a microscope. */
 @keyframes drift {
   0%,
@@ -404,4 +431,109 @@
   color: inherit;
   border-radius: 2px;
   padding: 0.1em 0;
+}
+
+/* Landing: outer-space field, star dust, and a wide blue core behind the hero. */
+.landing {
+  background:
+    radial-gradient(ellipse 120% 70% at 50% -20%, oklch(0.34 0.14 255 / 70%), transparent 52%),
+    radial-gradient(ellipse 50% 40% at 0% 40%, oklch(0.28 0.12 285 / 35%), transparent 70%),
+    radial-gradient(ellipse 46% 36% at 100% 70%, oklch(0.3 0.12 220 / 28%), transparent 70%),
+    oklch(0.12 0.03 260);
+}
+
+.landing-stars {
+  background-image:
+    radial-gradient(1.2px 1.2px at 18px 24px, white, transparent 60%),
+    radial-gradient(1px 1px at 62px 88px, oklch(0.9 0.06 255 / 80%), transparent 60%),
+    radial-gradient(1.6px 1.6px at 110px 36px, oklch(0.92 0.1 230), transparent 60%),
+    radial-gradient(1px 1px at 148px 120px, white, transparent 60%),
+    radial-gradient(1.4px 1.4px at 40px 150px, oklch(0.88 0.12 255), transparent 60%),
+    radial-gradient(1px 1px at 190px 70px, oklch(0.95 0.04 255 / 75%), transparent 60%),
+    radial-gradient(2px 2px at 84px 18px, oklch(0.86 0.16 255), transparent 55%),
+    radial-gradient(1px 1px at 210px 160px, white, transparent 60%);
+  background-size:
+    220px 180px,
+    260px 210px,
+    300px 240px,
+    180px 200px,
+    240px 260px,
+    280px 190px,
+    340px 280px,
+    200px 230px;
+  background-repeat: repeat;
+  opacity: 0.9;
+}
+
+.landing-orbit {
+  background:
+    radial-gradient(ellipse 95% 70% at 50% -12%, oklch(0.66 0.24 255 / 72%), transparent 56%),
+    radial-gradient(ellipse 55% 42% at 8% 24%, oklch(0.52 0.22 285 / 42%), transparent 68%),
+    radial-gradient(ellipse 48% 38% at 92% 36%, oklch(0.72 0.18 220 / 38%), transparent 68%),
+    radial-gradient(ellipse 42% 32% at 50% 82%, oklch(0.58 0.2 255 / 32%), transparent 70%);
+}
+
+.landing-orbit::before,
+.landing-orbit::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(48px);
+}
+
+.landing-orbit::before {
+  width: min(52rem, 92vw);
+  height: min(24rem, 42vw);
+  left: 50%;
+  top: -2%;
+  transform: translateX(-50%);
+  background: oklch(0.7 0.22 255 / 58%);
+  animation: landing-pulse 8s ease-in-out infinite;
+}
+
+.landing-orbit::after {
+  width: min(28rem, 56vw);
+  height: min(28rem, 56vw);
+  right: 4%;
+  top: 32%;
+  background: oklch(0.62 0.2 220 / 38%);
+  animation: landing-drift 12s ease-in-out infinite;
+}
+
+.landing-frame {
+  box-shadow:
+    0 0 0 1px oklch(0.72 0.14 255 / 28%),
+    0 0 40px oklch(0.62 0.22 255 / 35%),
+    0 0 120px oklch(0.55 0.2 255 / 32%),
+    0 40px 120px -48px oklch(0 0 0 / 90%);
+}
+
+@keyframes landing-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translateX(-50%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.08);
+  }
+}
+
+@keyframes landing-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-18px, 12px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-orbit::before,
+  .landing-orbit::after {
+    animation: none;
+    filter: blur(32px);
+  }
 }

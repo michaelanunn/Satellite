@@ -41,6 +41,12 @@ export async function setGoalThoughtBody(db: Db, id: string, body: string): Prom
   if (error) fail("Could not save the sticky note", error);
 }
 
+export async function setGoalThoughtColor(db: Db, id: string, color: number): Promise<void> {
+  const clean = ((Math.round(color) % GROUP_COLORS) + GROUP_COLORS) % GROUP_COLORS;
+  const { error } = await db.from("goal_thoughts").update({ color: clean }).eq("id", id);
+  if (error) fail("Could not change the sticky note colour", error);
+}
+
 export async function moveGoalThought(db: Db, id: string, position: number): Promise<void> {
   if (!Number.isFinite(position)) throw new Error("That place is not valid.");
   const { error } = await db.from("goal_thoughts").update({ position }).eq("id", id);

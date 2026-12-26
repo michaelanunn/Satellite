@@ -33,7 +33,7 @@ export async function listGoals(db: Db): Promise<Goal[]> {
   const { data, error } = await db
     .from("goals")
     .select(
-      "id,title,icon,one_liner,notes,start_month,end_month,ring,image_path,goal_people(person_id)",
+      "id,title,icon,one_liner,notes,start_month,end_month,ring,image_path,created_at,goal_people(person_id)",
     )
     .order("created_at")
     .order("id")
@@ -58,6 +58,7 @@ export async function listGoals(db: Db): Promise<Goal[]> {
     start_month: g.start_month,
     end_month: g.end_month,
     person_ids: g.goal_people.map((p) => p.person_id),
+    created_at: g.created_at,
   }));
 }
 

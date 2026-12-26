@@ -22,8 +22,11 @@ const NAV = [
     label: "Relationships",
     active: under("/relationships", "/debrief", "/queue", "/audit"),
   },
-  { to: "/goals", label: "Goals", active: under("/goals") },
+  { to: "/projects", label: "Projects", active: under("/projects", "/goals") },
   { to: "/world", label: "World", active: under("/world") },
+  { to: "/economics", label: "Economics", active: under("/economics") },
+  { to: "/quantified-self", label: "Quantified Self", active: under("/quantified-self") },
+  { to: "/imagery", label: "Imagery", active: under("/imagery") },
 ] as const;
 
 export function AppShell({ email, children }: { email: string; children: ReactNode }) {
@@ -45,10 +48,16 @@ export function AppShell({ email, children }: { email: string; children: ReactNo
     return () => observer.disconnect();
   }, []);
   // The location can change before the old page leaves the Outlet. Match the frame to
-  // the page actually being rendered, so Goals never flashes in the World's layout.
+  // the page actually being rendered, so Projects never flashes in the World's layout.
   const renderedPath = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? pathname });
   const layout =
-    renderedPath === "/world" ? "bleed" : renderedPath === "/relationships" ? "wide" : "page";
+    renderedPath === "/world" || renderedPath === "/economics"
+      ? "bleed"
+      : renderedPath === "/relationships" ||
+          renderedPath === "/projects" ||
+          renderedPath === "/imagery"
+        ? "wide"
+        : "page";
 
   const signOut = async () => {
     await queryClient.cancelQueries();
@@ -109,7 +118,7 @@ export function AppShell({ email, children }: { email: string; children: ReactNo
         </div>
         {redact.on && (
           <p className="bg-primary px-4 py-1 text-center font-mono text-xs text-primary-foreground">
-            Private view is on — names, notes, places and tags are hidden.
+            Private view is on — group and project names, notes, places and tags are hidden.
           </p>
         )}
       </header>
