@@ -12,7 +12,9 @@ Version 0.0.3 will have
 - Improvement on aesthetics for the rings on the economics page, improve aesthetics of stackable slime projects
 - Track tangible cashflow / impact associated with projects on the economics page
 
-
+Bugs found
+- the economics rings should have November-December in the first quadrant
+- the landing page should be intractable with moving around the spheres. And the demo should be seeded with more growtopian characters
 
 ## [0.0.2] - 2026-12-25
 Added the new economics, Quantified self and Imagery tab
